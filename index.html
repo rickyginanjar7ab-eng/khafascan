@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KhafaScan · Scanner</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f6f3ec;--ink:#22252b;--red:#b8322a;--line:#d8d2c4;--ok:#2d7a4f}
+@media(prefers-color-scheme:dark){:root{--paper:#1d1f23;--ink:#ecE8df;--line:#3a3d44;--red:#ff7b6e;--ok:#6fd09a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font:600 26px "Source Serif 4",Georgia,serif;margin:4px 0 2px}
+p.sub{margin:0 0 14px;opacity:.7}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0}
+label{display:flex;flex-direction:column;font-size:13px;gap:3px}
+input,button{font:inherit;padding:7px 10px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:3px}
+button{cursor:pointer}button.p{background:var(--red);color:#fff;border-color:var(--red)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.view{position:relative;border:1px solid var(--line);background:#000;min-height:160px}
+.view video,.view canvas{display:block;width:100%}
+.view canvas.ov{position:absolute;inset:0;height:100%;pointer-events:none}
+#st{margin:8px 0;font-weight:600}
+.q{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.q b{width:2.2em;text-align:right}.q button{padding:3px 9px}
+.q button.on{background:var(--ink);color:var(--paper)}.q button.ok{outline:2px solid var(--ok)}
+.q i{font-style:normal;color:var(--red)}
+textarea{width:100%;height:90px;font:12px ui-monospace,monospace;background:transparent;color:inherit;border:1px solid var(--line)}
+</style></head><body><main>
+<h1>KhafaScan</h1>
+<p class="sub">Pindai lembar jawaban cetak dengan kamera. <a href="lembar.html" style="color:var(--red)">Buat lembar jawaban</a></p>
+<div class="row">
+  <label>Jumlah soal<input id="n" type="number" value="20" min="1" max="30" style="width:90px"></label>
+  <label>Pilihan<input id="o" type="number" value="5" min="4" max="5" style="width:80px"></label>
+  <label style="flex:1;min-width:180px">Kunci jawaban<input id="key" value="ABCDEABCDEABCDEABCDE"></label>
+  <label>Kepekaan <input id="sens" type="range" min="8" max="50" value="25"></label>
+</div>
+<div class="row">
+  <button class="p" id="go">Mulai kamera</button><button id="snap">Ambil foto sekarang</button>
+  <label style="display:block"><input id="file" type="file" accept="image/*"></label>
+</div>
+<div id="st">Tekan “Mulai kamera”. Bidik seluruh lembar sampai keempat kotak hitam sudut terlihat.</div>
+<div class="view"><video id="v" playsinline muted></video><canvas class="ov" id="ov"></canvas></div>
+<section id="res" hidden>
+  <h2 style="font:600 20px 'Source Serif 4',serif">Hasil</h2>
+  <div class="row"><label>NIS (koreksi bila perlu)<input id="nis"></label><div id="skor" style="font:600 22px 'Source Serif 4',serif"></div></div>
+  <div class="view"><canvas id="out"></canvas></div>
+  <p>Ketuk huruf untuk mengoreksi jawaban. <i style="color:var(--red)">*</i> = terisi ganda, <i style="color:var(--red)">-</i> = kosong.</p>
+  <div id="list"></div>
+  <p>Data siap kirim:</p><textarea id="json" readonly></textarea>
+</section>
+<script src="layout.js"></script>
+<script>
+const $=i=>document.getElementById(i),W=document.createElement('canvas'),X=W.getContext('2d',{willReadFrequently:true});
+const SHEET=[[15,15],[195,15],[195,282],[15,282]];
+function grab(src,sw,sh){const s=Math.min(1,1280/sw);W.width=Math.round(sw*s);W.height=Math.round(sh*s);X.drawImage(src,0,0,W.width,W.height);
+  const d=X.getImageData(0,0,W.width,W.height).data,g=new Uint8Array(W.width*W.height);
+  for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;return{g,w:W.width,h:W.height};}
+// 1) Cari 4 kotak hitam sudut: ambang adaptif -> komponen terhubung -> kombinasi 4 blob yang cocok
+function findMarkers({g,w,h}){
+  const W1=w+1,I=new Uint32Array(W1*(h+1));
+  for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=g[y*w+x];I[(y+1)*W1+x+1]=I[y*W1+x+1]+r;}}
+  const k=Math.max(8,w/24|0),B=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){const y0=Math.max(0,y-k),y1=Math.min(h,y+k+1);
+    for(let x=0;x<w;x++){const x0=Math.max(0,x-k),x1=Math.min(w,x+k+1);
+      const s=I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0];
+      B[y*w+x]=g[y*w+x]*(x1-x0)*(y1-y0)<s*.75?1:0;}}
+  const seen=new Uint8Array(w*h),st=new Int32Array(w*h),C=[];
+  for(let p=0;p<w*h;p++){if(!B[p]||seen[p])continue;
+    let sp=0,a=0,sx=0,sy=0,x0=w,x1=0,y0=h,y1=0;st[sp++]=p;seen[p]=1;
+    while(sp){const q=st[--sp],x=q%w,y=(q/w)|0;a++;sx+=x;sy+=y;
+      if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      if(x>0&&B[q-1]&&!seen[q-1]){seen[q-1]=1;st[sp++]=q-1}
+      if(x<w-1&&B[q+1]&&!seen[q+1]){seen[q+1]=1;st[sp++]=q+1}
+      if(y>0&&B[q-w]&&!seen[q-w]){seen[q-w]=1;st[sp++]=q-w}
+      if(y<h-1&&B[q+w]&&!seen[q+w]){seen[q+w]=1;st[sp++]=q+w}}
+    const bw=x1-x0+1,bh=y1-y0+1;
+    if(a>60&&a<w*h*.05&&bw/bh>.6&&bw/bh<1.6&&a/(bw*bh)>.7)C.push({x:sx/a,y:sy/a,a});}
+  C.sort((p,q)=>q.a-p.a);const T=C.slice(0,10),d=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);let best=null,bs=9;
+  for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++)for(let k2=j+1;k2<T.length;k2++)for(let l=k2+1;l<T.length;l++){
+    const c=[T[i],T[j],T[k2],T[l]].sort((p,q)=>q.a-p.a),big=c[0],r=c.slice(1),m=(r[0].a+r[1].a+r[2].a)/3;
+    if(r[0].a>r[2].a*1.5||big.a/m<1.4||big.a/m>3)continue;
+    const cx=c.reduce((s,p)=>s+p.x,0)/4,cy=c.reduce((s,p)=>s+p.y,0)/4;
+    const o=[...c].sort((p,q)=>Math.atan2(p.y-cy,p.x-cx)-Math.atan2(q.y-cy,q.x-cx)),bi=o.indexOf(big);
+    const pts=[0,1,2,3].map(n=>o[(bi+2+n)%4]);          // urutan TL,TR,BR,BL (BR = marker besar)
+    const err=Math.abs(d(pts[0],pts[1])/d(pts[0],pts[3])/.679-1);
+    if(err<.35&&err<bs){bs=err;best=pts;}}
+  return best;}
+function homog(S,D){const A=[];S.forEach(([x,y],i)=>{const[u,v]=D[i];A.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v]);});
+  for(let i=0;i<8;i++){let p=i;for(let r=i+1;r<8;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;[A[i],A[p]]=[A[p],A[i]];
+    for(let r=0;r<8;r++){if(r==i)continue;const f=A[r][i]/A[i][i];for(let c=i;c<9;c++)A[r][c]-=f*A[i][c];}}
+  return A.map((r,i)=>r[8]/r[i]);}
+// 2) Baca bulatan: petakan mm lembar -> piksel foto, ukur kegelapan, bandingkan dengan median
+function read(img,pts){
+  const L=LAYOUT(+$('n').value,+$('o').value),h=homog(SHEET,pts.map(p=>[p.x,p.y]));
+  const P=(x,y)=>{const z=h[6]*x+h[7]*y+1;return[(h[0]*x+h[1]*y+h[2])/z,(h[3]*x+h[4]*y+h[5])/z]};
+  const all=[...L.id,...L.q];
+  all.forEach(b=>{let s=0,c=0;for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){const dx=i*.8,dy=j*.8;if(dx*dx+dy*dy>2.9)continue;
+    const[u,v]=P(b.x+dx,b.y+dy),iu=Math.round(u),iv=Math.round(v);if(iu>=0&&iv>=0&&iu<img.w&&iv<img.h){s+=img.g[iv*img.w+iu];c++}}
+    b.m=c?s/c:255;});
+  const med=all.map(b=>b.m).sort((a,b)=>a-b)[all.length>>1],thr=med*(1-$('sens').value/100);
+  all.forEach(b=>b.f=b.m<thr);
+  const ans=[];for(let i=0;i<L.n;i++){const f=L.q.filter(b=>b.i==i&&b.f).map(b=>'ABCDE'[b.k]);ans.push(f.length==1?f[0]:f.length?'*':'-');}
+  let nis='';for(let c=0;c<6;c++){const f=L.id.filter(b=>b.c==c&&b.f).map(b=>b.d);nis+=f.length==1?f[0]:f.length?'*':'_';}
+  return{ans,nis,all,P,L};}
+let R=null;
+function show(img,pts){
+  R=read(img,pts);const o=$('out'),c=o.getContext('2d');o.width=img.w;o.height=img.h;c.drawImage(W,0,0);
+  R.all.forEach(b=>{const[u,v]=R.P(b.x,b.y),[u2]=R.P(b.x+2.5,b.y);c.beginPath();c.arc(u,v,Math.abs(u2-u),0,7);
+    c.lineWidth=2;c.strokeStyle=b.f?'#2ecc71':'rgba(255,255,255,.35)';c.stroke();});
+  $('res').hidden=false;$('nis').value=R.nis;render();$('res').scrollIntoView({behavior:'smooth'});}
+function render(){
+  const key=$('key').value.toUpperCase().replace(/[^A-E]/g,''),o=+$('o').value;let sc=0;
+  $('list').innerHTML='';
+  R.ans.forEach((a,i)=>{const ok=a==key[i];if(ok)sc++;const r=document.createElement('div');r.className='q';
+    r.innerHTML=`<b>${i+1}</b>`+[...'ABCDE'].slice(0,o).map(l=>`<button class="${a==l?'on ':''}${key[i]==l?'ok':''}" data-i="${i}" data-l="${l}">${l}</button>`).join('')+(/[*-]/.test(a)?`<i>${a}</i>`:'');
+    $('list').append(r);});
+  $('skor').textContent=`Nilai ${Math.round(sc/R.ans.length*100)} (${sc}/${R.ans.length})`;
+  $('json').value=JSON.stringify({nis:$('nis').value,jawaban:R.ans.join(''),benar:sc,total:R.ans.length,waktu:new Date().toISOString()},null,1);}
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;R.ans[+b.dataset.i]=b.dataset.l;render();};
+$('nis').oninput=$('key').oninput=()=>R&&render();
+// 3) Kamera: deteksi terus-menerus, jepret otomatis saat marker stabil
+let stream,live,last,stab=0;
+const stop=()=>{clearInterval(live);stream&&stream.getTracks().forEach(t=>t.stop());stream=null;};
+$('go').onclick=async()=>{try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920}}});
+  $('v').srcObject=stream;await $('v').play();stab=0;live=setInterval(tick,200);
+}catch(e){$('st').textContent='Kamera tidak bisa dibuka ('+e.name+'). Pastikan halaman diakses lewat https dan izin kamera diberikan.';}};
+function tick(){const v=$('v');if(!v.videoWidth)return;const img=grab(v,v.videoWidth,v.videoHeight),pts=findMarkers(img),ov=$('ov');
+  ov.width=img.w;ov.height=img.h;const c=ov.getContext('2d');
+  if(!pts){stab=0;last=null;$('st').textContent='Marker belum terlihat. Bidik seluruh lembar, cahaya merata, tanpa bayangan.';return;}
+  c.strokeStyle='#2ecc71';c.lineWidth=4;c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.closePath();c.stroke();
+  stab=last&&pts.every((p,i)=>Math.hypot(p.x-last[i].x,p.y-last[i].y)<8)?stab+1:1;last=pts;
+  $('st').textContent='Marker terdeteksi. Tahan kamera… '+Math.min(stab,4)+'/4';
+  if(stab>=4){stop();$('st').textContent='Terbaca. Periksa hasil di bawah.';show(img,pts);}}
+$('snap').onclick=()=>{const v=$('v');if(!v.videoWidth)return;const img=grab(v,v.videoWidth,v.videoHeight),pts=findMarkers(img);
+  if(!pts){$('st').textContent='Marker tidak ditemukan pada foto ini.';return;}stop();show(img,pts);};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await createImageBitmap(f),img=grab(b,b.width,b.height),pts=findMarkers(img);
+  if(!pts){$('st').textContent='Marker tidak ditemukan pada gambar ini.';return;}stop();show(img,pts);};
+</script></main></body></html>
