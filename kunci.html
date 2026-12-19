@@ -15,32 +15,31 @@ body{margin:0;background:#e9e6df;font-family:system-ui,Arial,sans-serif;color:#1
   <label>Ujian tersimpan<select id="sel"></select></label><button id="new">+ Ujian baru</button>
   <label>Nama ujian<input id="nama" style="width:170px"></label>
   <label>PG<input id="pg" type="number" min="0"></label><label>PGK<input id="pgk" type="number" min="0"></label>
-  <label>B-S<input id="bs" type="number" min="0"></label><label>Jodoh<input id="jd" type="number" min="0"></label>
+  <label>B-S<input id="bs" type="number" min="0"></label><label>Menjodohkan (butir×pilihan)<input id="jd" type="text" placeholder="3x4 4x5" style="width:130px"></label>
   <label>Pilihan<select id="o"><option>4</option><option>5</option></select></label>
-  <label>Huruf jodoh<select id="jo"><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+  
   <button id="del">Hapus</button><button id="exp">Salin kode</button><button id="imp">Tempel kode</button><a href="index.html">Ke scanner</a>
   <div id="warn"></div>
 </div>
 <svg id="sheet" viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg" font-family="Arial,Helvetica,sans-serif"></svg>
 <script src="layout.js"></script>
 <script>
-const $=i=>document.getElementById(i),F=['pg','pgk','bs','jd','o','jo'];
+const $=i=>document.getElementById(i),F=['pg','pgk','bs','o','jd'];
 const db=()=>JSON.parse(localStorage.ujian||'{}'),put=d=>localStorage.ujian=JSON.stringify(d);
 let id,U,L;
 const save=()=>{const d=db();d[id]=U;put(d);};
 function mk(nama,cfg,key){const d=db(),i=Date.now().toString(36);d[i]={nama,cfg,key:key||[]};put(d);return i;}
 function load(i){const d=db();if(!d[i])i=mk('Ujian '+(Object.keys(d).length+1),new URLSearchParams(location.search).get('c')||CFG0);
-  id=i;localStorage.aktif=i;U=db()[i];U.cfg.split(',').forEach((v,j)=>$(F[j]).value=v);$('nama').value=U.nama;list();draw();}
+  id=i;localStorage.aktif=i;U=db()[i];const a=U.cfg.split(','),old=a.length>=6;$('pg').value=a[0];$('pgk').value=a[1];$('bs').value=a[2];$('o').value=old?a[4]:a[3];$('jd').value=old?'':jdNorm(a[4]||'').replace(/\+/g,' ');$('nama').value=U.nama;list();draw();}
 function list(){$('sel').innerHTML=Object.entries(db()).map(([k,u])=>`<option value="${k}">${u.nama}</option>`).join('');$('sel').value=id;}
 function draw(){L=LAYOUT(U.cfg);U.key=L.rows.map((r,i)=>[...(U.key[i]||'')].filter(l=>r.lb.includes(l)).join(''));
   const n=U.key.filter(k=>!k).length;
   $('warn').textContent=(L.rows.length<L.want?`Hanya muat ${L.rows.length} dari ${L.want} baris. `:'')+(n?`${n} nomor belum diberi kunci (merah). `:'Kunci lengkap. ')+'Tersimpan otomatis di browser ini.';
   $('sheet').innerHTML=sheetSVG(L,U.cfg,U.key);save();}
 $('sheet').onclick=e=>{const t=e.target.closest('[data-i]');if(!t)return;const i=+t.dataset.i,r=L.rows[i];let k=U.key[i];
-  if(t.dataset.k!=null){const l=r.lb[+t.dataset.k];if(r.multi){const s=new Set(k);s.has(l)?s.delete(l):s.add(l);k=[...s].sort().join('')}else k=k==l?'':l;}
-  else{const n=r.lb.indexOf(k)+1;k=n>=r.lb.length?'':r.lb[n];}   // kotak menjodohkan: ketuk berulang untuk ganti huruf
+  {const l=r.lb[+t.dataset.k];if(r.multi){const s=new Set(k);s.has(l)?s.delete(l):s.add(l);k=[...s].sort().join('')}else k=k==l?'':l;}
   U.key[i]=k;draw();};
-F.forEach(f=>$(f).onchange=()=>{const c=F.map(x=>+$(x).value||0).join(',');
+F.forEach(f=>$(f).onchange=()=>{const c=[+$('pg').value||0,+$('pgk').value||0,+$('bs').value||0,$('o').value,jdNorm($('jd').value)].join(',');
   if(c==U.cfg)return;if(U.key.some(Boolean)&&!confirm('Mengubah konfigurasi akan mengosongkan kunci ujian ini. Lanjut?')){load(id);return;}
   U.cfg=c;U.key=[];draw();});
 $('nama').oninput=()=>{U.nama=$('nama').value;save();list();};

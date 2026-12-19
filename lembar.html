@@ -15,10 +15,10 @@ body{margin:0;background:#e9e6df;font-family:system-ui,Arial,sans-serif;color:#1
 <div class="bar">
   <label>PG<input id="pg" type="number" min="0" value="10"></label>
   <label>PG kompleks<input id="pgk" type="number" min="0" value="5"></label>
-  <label>Benar-Salah (pernyataan)<input id="bs" type="number" min="0" value="8"></label>
-  <label>Menjodohkan<input id="jd" type="number" min="0" value="6"></label>
+  <label>Benar-Salah (pernyataan)<input id="bs" type="number" min="0" value="6"></label>
+  <label>Menjodohkan (butir×pilihan per nomor)<input id="jd" type="text" value="3x4 3x4" placeholder="3x4 4x5 5x5" style="width:150px"></label>
   <label>Pilihan PG<select id="o"><option>4</option><option selected>5</option></select></label>
-  <label>Huruf menjodohkan<select id="jo"><option>3</option><option>4</option><option>5</option><option selected>6</option></select></label>
+  
   <button onclick="print()">Cetak (skala 100%)</button><a id="lk" href="kunci.html">Buat kunci untuk konfigurasi ini</a><a href="index.html">Scanner</a>
   <div id="warn"></div>
 </div>
@@ -27,7 +27,7 @@ body{margin:0;background:#e9e6df;font-family:system-ui,Arial,sans-serif;color:#1
 <script>
 const $=i=>document.getElementById(i);
 function draw(){
-  const cfg=['pg','pgk','bs','jd','o','jo'].map(i=>+$(i).value||0).join(','),L=LAYOUT(cfg);
+  const cfg=[+$('pg').value||0,+$('pgk').value||0,+$('bs').value||0,$('o').value,jdNorm($('jd').value)].join(','),L=LAYOUT(cfg);
   $('lk').href='kunci.html?c='+cfg;
   $('warn').textContent=L.rows.length<L.want?`Hanya muat ${L.rows.length} dari ${L.want} baris. Kurangi jumlah soal.`:`Konfigurasi: ${cfg} (${L.rows.length} baris)`;
   $('sheet').innerHTML=sheetSVG(L,cfg);

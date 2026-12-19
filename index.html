@@ -21,7 +21,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-of
 .view canvas.ov{position:absolute;inset:0;height:100%;pointer-events:none}
 #st{margin:8px 0;font-weight:600}
 .q{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.q b{width:2.2em;text-align:right}.q small{width:2.8em;opacity:.6}.q button{padding:3px 9px}
+.q b{width:2.8em;text-align:right}.q small{width:2.8em;opacity:.6}.q button{padding:3px 9px}
 .q button.on{background:var(--ink);color:var(--paper)}.q button.ok{outline:2px solid var(--ok)}
 .q i{font-style:normal;color:var(--red)}.q img{background:#fff;border:1px solid var(--line)}
 details textarea{width:100%;height:80px;font:13px ui-monospace,monospace}
@@ -48,7 +48,6 @@ details textarea{width:100%;height:80px;font:13px ui-monospace,monospace}
   <div id="list"></div>
 </section>
 <script src="layout.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 const $=i=>document.getElementById(i),W=document.createElement('canvas'),X=W.getContext('2d',{willReadFrequently:true});
 const SHEET=[[15,15],[195,15],[195,282],[15,282]];
@@ -109,23 +108,7 @@ function read(img,pts){
   L.rows.forEach((r,i)=>{const qs=L.q.filter(b=>b.i==i),f=qs.filter(b=>b.f).map(b=>r.lb[b.k]);
     ans.push(r.multi?(f.join('')||'-'):f.length==1?f[0]:f.length?'*':'-');amb.push(qs.some(b=>b.amb));});
   let nis='';for(let c=0;c<6;c++){const f=L.id.filter(b=>b.c==c&&b.f).map(b=>b.d);nis+=f.length==1?f[0]:f.length?'*':'_';}
-  const crops={};   // kotak menjodohkan: potong area dalam kotak, putih-hitamkan, deteksi tinta
-  L.boxes.forEach(bx=>{const N=48,px=new Uint8Array(N*N),o=document.createElement('canvas');o.width=o.height=72;
-    for(let j=0;j<N;j++)for(let i=0;i<N;i++){const g=at(bx.x+(i/(N-1)-.5)*5.2,bx.y+(j/(N-1)-.5)*5.2);px[j*N+i]=g==null?255:g;}
-    const paper=[...px].sort((a,b)=>a-b)[(N*N*.85)|0],T=paper*.62;let ink=0;px.forEach(v=>{if(v<T)ink++});
-    const c=o.getContext('2d'),d=c.createImageData(72,72);d.data.fill(255);
-    for(let j=0;j<N;j++)for(let i=0;i<N;i++){const v=px[j*N+i]<T?0:255,p=((j+12)*72+i+12)*4;d.data[p]=d.data[p+1]=d.data[p+2]=v;}
-    c.putImageData(d,0,0);const blank=ink/(N*N)<.025;crops[bx.i]={cv:o,blank};ans[bx.i]=blank?'-':'…';});
-  return{ans,amb,nis,all,P,crops};}
-async function initOCR(show){if(ocr||!window.Tesseract)return ocr;
-  try{if(show)$('st').textContent='Memuat pengenal huruf (pertama kali agak lama)…';
-    const w=await Tesseract.createWorker('eng');await w.setParameters({tessedit_pageseg_mode:'10',tessedit_char_whitelist:'ABCDEFGHIJ'});ocr=w;}catch(e){ocr=null}return ocr;}
-async function readBoxes(RR){const w=await initOCR(true);
-  for(const i of Object.keys(RR.crops)){const cp=RR.crops[i];if(cp.blank)continue;let a='-',ragu=true;
-    if(w){try{const{data}=await w.recognize(cp.cv),t=((data.text||'').trim().toUpperCase())[0]||'';if(t&&L.rows[i].lb.includes(t)){a=t;ragu=data.confidence<70;}}catch(e){}}
-    if(RR!==R)return;RR.ans[i]=a;RR.amb[i]=ragu;render();}
-  if(RR===R)$('st').textContent=w?'Huruf menjodohkan sudah dibaca. Cocokkan dengan gambar kotak.':'Pengenal huruf tidak tersedia (perlu internet). Pilih huruf manual.';}
-const thumb=i=>R.crops&&R.crops[i]?`<img src="${R.crops[i].url||(R.crops[i].url=R.crops[i].cv.toDataURL())}" width="40" height="40" alt="">`:'';
+  return{ans,amb,nis,all,P};}
 function score(r,a,k){if(!k)return 0;
   if(r.multi){const A=new Set(a=='-'?[]:a),K=new Set(k);let ok=0,bad=0;A.forEach(x=>K.has(x)?ok++:bad++);
     return $('pgk').value=='full'?(ok==K.size&&!bad?1:0):Math.max(0,(ok-bad)/K.size);}
@@ -134,13 +117,13 @@ function show(img,pts){
   R=read(img,pts);scanning=false;const o=$('out'),c=o.getContext('2d');o.width=img.w;o.height=img.h;c.drawImage(W,0,0);
   R.all.forEach(b=>{const[u,v]=R.P(b.x,b.y),[u2]=R.P(b.x+2.5,b.y);c.beginPath();c.arc(u,v,Math.abs(u2-u),0,7);
     c.lineWidth=2;c.strokeStyle=b.f?'#2ecc71':'rgba(255,255,255,.35)';c.stroke();});
-  $('res').hidden=false;$('nis').value=R.nis;render();$('st').textContent='Terbaca. Periksa hasil, lalu simpan.';if(Object.keys(R.crops).length)readBoxes(R);$('res').scrollIntoView({behavior:'smooth'});}
+  $('res').hidden=false;$('nis').value=R.nis;render();$('st').textContent='Terbaca. Periksa hasil, lalu simpan.';$('res').scrollIntoView({behavior:'smooth'});}
 function render(){
   const key=U.key,part={};let tot=0,warn=0,nokey=0;$('list').innerHTML='';
   L.rows.forEach((r,i)=>{const a=R.ans[i],k=key[i]||'',p=score(r,a,k),w=R.amb[i]||a=='*';tot+=p;warn+=w;nokey+=!k;
     (part[r.t]=part[r.t]||[0,0]);part[r.t][0]+=p;part[r.t][1]++;
     const d=document.createElement('div');d.className='q';
-    d.innerHTML=`<b>${r.n}</b><small>${r.t}</small>`+thumb(i)+[...r.lb].map(l=>`<button class="${a!='-'&&a!='*'&&a.includes(l)?'on ':''}${k.includes(l)?'ok':''}" data-i="${i}" data-l="${l}">${l}</button>`).join('')+(w?'<i>⚠</i> ':'')+(/[*-]/.test(a)?`<i>${a}</i>`:'');
+    d.innerHTML=`<b>${r.n}</b><small>${r.t}</small>`+[...r.lb].map(l=>`<button class="${a!='-'&&a!='*'&&a.includes(l)?'on ':''}${k.includes(l)?'ok':''}" data-i="${i}" data-l="${l}">${l}</button>`).join('')+(w?'<i>⚠</i> ':'')+(/[*-]/.test(a)?`<i>${a}</i>`:'');
     $('list').append(d);});
   const pct=tot/L.rows.length*100;
   $('skor').textContent='Nilai '+(+pct.toFixed(1));
@@ -187,5 +170,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!stream|
 $('snap').onclick=()=>{const v=$('v');if(v.videoWidth&&scanning)capture(v);};
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await createImageBitmap(f),img=grab(b,b.width,b.height),pts=findMarkers(img);
   if(!pts){$('st').textContent='Marker tidak ditemukan pada gambar ini.';return;}show(img,pts);};
-fillUj();setUj($('uj').value);cnt();startCam();setTimeout(()=>initOCR(),2500);
+fillUj();setUj($('uj').value);cnt();startCam();
 </script></main></body></html>
