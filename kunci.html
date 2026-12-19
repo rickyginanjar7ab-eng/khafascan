@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KhafaScan · Kunci Jawaban</title>
+<style>
+body{margin:0;background:#e9e6df;font-family:system-ui,Arial,sans-serif;color:#1b1b1b}
+.bar{display:flex;gap:10px;align-items:end;flex-wrap:wrap;padding:12px 16px;background:#1b1b1b;color:#fff}
+.bar label{font-size:13px;display:flex;flex-direction:column;gap:2px}.bar input,.bar select,.bar button{font:inherit;padding:6px 8px}
+.bar input[type=number]{width:60px}.bar button{background:#c8372d;color:#fff;border:0;border-radius:3px;cursor:pointer}.bar a{color:#ffb4a8}
+#warn{width:100%;font-size:14px;color:#ffd27a}
+#sheet{display:block;margin:12px auto;background:#fff;width:min(210mm,98vw);height:auto;box-shadow:0 2px 12px #0004}
+[data-i]{cursor:pointer}
+</style></head><body>
+<div class="bar">
+  <label>Ujian tersimpan<select id="sel"></select></label><button id="new">+ Ujian baru</button>
+  <label>Nama ujian<input id="nama" style="width:170px"></label>
+  <label>PG<input id="pg" type="number" min="0"></label><label>PGK<input id="pgk" type="number" min="0"></label>
+  <label>B-S<input id="bs" type="number" min="0"></label><label>Jodoh<input id="jd" type="number" min="0"></label>
+  <label>Pilihan<select id="o"><option>4</option><option>5</option></select></label>
+  <label>Huruf jodoh<select id="jo"><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+  <button id="del">Hapus</button><button id="exp">Salin kode</button><button id="imp">Tempel kode</button><a href="index.html">Ke scanner</a>
+  <div id="warn"></div>
+</div>
+<svg id="sheet" viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg" font-family="Arial,Helvetica,sans-serif"></svg>
+<script src="layout.js"></script>
+<script>
+const $=i=>document.getElementById(i),F=['pg','pgk','bs','jd','o','jo'];
+const db=()=>JSON.parse(localStorage.ujian||'{}'),put=d=>localStorage.ujian=JSON.stringify(d);
+let id,U,L;
+const save=()=>{const d=db();d[id]=U;put(d);};
+function mk(nama,cfg,key){const d=db(),i=Date.now().toString(36);d[i]={nama,cfg,key:key||[]};put(d);return i;}
+function load(i){const d=db();if(!d[i])i=mk('Ujian '+(Object.keys(d).length+1),new URLSearchParams(location.search).get('c')||CFG0);
+  id=i;localStorage.aktif=i;U=db()[i];U.cfg.split(',').forEach((v,j)=>$(F[j]).value=v);$('nama').value=U.nama;list();draw();}
+function list(){$('sel').innerHTML=Object.entries(db()).map(([k,u])=>`<option value="${k}">${u.nama}</option>`).join('');$('sel').value=id;}
+function draw(){L=LAYOUT(U.cfg);U.key=L.rows.map((r,i)=>[...(U.key[i]||'')].filter(l=>r.lb.includes(l)).join(''));
+  const n=U.key.filter(k=>!k).length;
+  $('warn').textContent=(L.rows.length<L.want?`Hanya muat ${L.rows.length} dari ${L.want} baris. `:'')+(n?`${n} nomor belum diberi kunci (merah). `:'Kunci lengkap. ')+'Tersimpan otomatis di browser ini.';
+  $('sheet').innerHTML=sheetSVG(L,U.cfg,U.key);save();}
+$('sheet').onclick=e=>{const t=e.target.closest('[data-i]');if(!t)return;const i=+t.dataset.i,r=L.rows[i];let k=U.key[i];
+  if(t.dataset.k!=null){const l=r.lb[+t.dataset.k];if(r.multi){const s=new Set(k);s.has(l)?s.delete(l):s.add(l);k=[...s].sort().join('')}else k=k==l?'':l;}
+  else{const n=r.lb.indexOf(k)+1;k=n>=r.lb.length?'':r.lb[n];}   // kotak menjodohkan: ketuk berulang untuk ganti huruf
+  U.key[i]=k;draw();};
+F.forEach(f=>$(f).onchange=()=>{const c=F.map(x=>+$(x).value||0).join(',');
+  if(c==U.cfg)return;if(U.key.some(Boolean)&&!confirm('Mengubah konfigurasi akan mengosongkan kunci ujian ini. Lanjut?')){load(id);return;}
+  U.cfg=c;U.key=[];draw();});
+$('nama').oninput=()=>{U.nama=$('nama').value;save();list();};
+$('sel').onchange=()=>load($('sel').value);
+$('new').onclick=()=>load(mk('Ujian '+(Object.keys(db()).length+1),U.cfg));
+$('del').onclick=()=>{if(!confirm('Hapus ujian "'+U.nama+'"?'))return;const d=db();delete d[id];put(d);load(Object.keys(d)[0]||'');};
+$('exp').onclick=async()=>{const t=JSON.stringify({nama:U.nama,cfg:U.cfg,key:U.key});try{await navigator.clipboard.writeText(t);$('warn').textContent='Kode kunci disalin. Tempel di perangkat lain lewat "Tempel kode".';}catch(e){prompt('Salin kode ini:',t);}};
+$('imp').onclick=()=>{try{const o=JSON.parse(prompt('Tempel kode kunci:')||'');load(mk(o.nama,o.cfg,o.key));}catch(e){$('warn').textContent='Kode tidak valid.';}};
+load(localStorage.aktif||'');
+</script></body></html>
