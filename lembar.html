@@ -5,43 +5,47 @@
 <style>
 @page{size:A4;margin:0}
 body{margin:0;background:#e9e6df;font-family:system-ui,Arial,sans-serif;color:#1b1b1b}
-.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:#1b1b1b;color:#fff}
-.bar label{font-size:14px}.bar select,.bar button{font:inherit;padding:6px 10px}
-.bar a{color:#ffb4a8;margin-left:auto}
-.bar button{background:#c8372d;color:#fff;border:0;border-radius:3px;cursor:pointer}
+.bar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;padding:12px 16px;background:#1b1b1b;color:#fff}
+.bar label{font-size:13px;display:flex;flex-direction:column;gap:2px}.bar input,.bar select,.bar button{font:inherit;padding:6px 8px;width:auto}
+.bar input{width:64px}.bar a{color:#ffb4a8}.bar button{background:#c8372d;color:#fff;border:0;border-radius:3px;cursor:pointer}
+#warn{color:#ffd27a;font-size:14px;width:100%}
 #sheet{display:block;margin:16px auto;background:#fff;width:min(210mm,96vw);height:auto;box-shadow:0 2px 12px #0004}
 @media print{.bar{display:none}body{background:#fff}#sheet{margin:0;width:210mm;height:297mm;box-shadow:none}}
 </style></head><body>
 <div class="bar">
-  <label>Jumlah soal <select id="n"><option>10</option><option selected>20</option><option>30</option></select></label>
-  <label>Pilihan <select id="o"><option value="4">A–D</option><option value="5" selected>A–E</option></select></label>
-  <button onclick="print()">Cetak (skala 100%)</button>
-  <a href="index.html">Ke scanner</a>
+  <label>PG<input id="pg" type="number" min="0" value="10"></label>
+  <label>PG kompleks<input id="pgk" type="number" min="0" value="5"></label>
+  <label>Benar-Salah (pernyataan)<input id="bs" type="number" min="0" value="8"></label>
+  <label>Menjodohkan<input id="jd" type="number" min="0" value="6"></label>
+  <label>Pilihan PG<select id="o"><option>4</option><option selected>5</option></select></label>
+  <label>Pilihan jodoh<select id="jo"><option>3</option><option>4</option><option>5</option><option selected>6</option></select></label>
+  <button onclick="print()">Cetak (skala 100%)</button><a id="lnk" href="index.html">Buka scanner dengan konfigurasi ini</a>
+  <div id="warn"></div>
 </div>
 <svg id="sheet" viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg" font-family="Arial,Helvetica,sans-serif"></svg>
 <script src="layout.js"></script>
 <script>
 const $=i=>document.getElementById(i);
 function draw(){
-  const n=+$('n').value,o=+$('o').value,L=LAYOUT(n,o);let s='';
+  const cfg=['pg','pgk','bs','jd','o','jo'].map(i=>+$(i).value||0).join(','),L=LAYOUT(cfg);let s='';
+  $('lnk').href='index.html?c='+cfg;
+  $('warn').textContent=L.rows.length<L.want?`Hanya muat ${L.rows.length} dari ${L.want} baris. Kurangi jumlah soal.`:`Konfigurasi: ${cfg} (${L.rows.length} baris)`;
   L.M.forEach(m=>s+=`<rect x="${m.x-m.s/2}" y="${m.y-m.s/2}" width="${m.s}" height="${m.s}" fill="#000"/>`);
   s+=`<text x="105" y="26" text-anchor="middle" font-size="7" font-weight="700">LEMBAR JAWABAN</text>`;
-  [['Nama',38],['Kelas',46],['Tanggal',54]].forEach(([t,y])=>{
-    s+=`<text x="25" y="${y}" font-size="3.6">${t}</text><line x1="42" y1="${y+.8}" x2="185" y2="${y+.8}" stroke="#000" stroke-width=".3"/>`;});
+  [['Nama',38],['Kelas',46],['Tanggal',54]].forEach(([t,y])=>s+=`<text x="25" y="${y}" font-size="3.6">${t}</text><line x1="42" y1="${y+.8}" x2="185" y2="${y+.8}" stroke="#000" stroke-width=".3"/>`);
   s+=`<text x="30" y="61" font-size="3.6" font-weight="700">NIS</text>`;
   for(let c=0;c<6;c++)s+=`<rect x="${26.5+c*8}" y="63" width="7" height="8" fill="none" stroke="#000" stroke-width=".3"/>`;
   for(let d=0;d<10;d++)s+=`<text x="23" y="${77.2+d*7}" font-size="3" text-anchor="middle">${d}</text>`;
   const bub=b=>`<circle cx="${b.x}" cy="${b.y}" r="2.5" fill="#fff" stroke="#000" stroke-width=".35"/>`;
   L.id.forEach(b=>s+=bub(b));
-  const ins=['Cara mengisi','Gunakan pensil 2B atau pulpen hitam.','Hitamkan satu bulatan penuh, jangan dicoret','atau dicentang. Hapus bersih jika salah.','Isi NIS: tulis angka di kotak, lalu hitamkan','bulatan angka yang sama pada tiap kolom.'];
-  ins.forEach((t,i)=>s+=`<text x="85" y="${66+i*6}" font-size="${i?3.2:3.8}" ${i?'':'font-weight="700"'}>${t}</text>`);
-  s+=`<circle cx="90" cy="108" r="2.5" fill="#000"/><text x="95" y="109.2" font-size="3.2">Benar</text>`;
-  s+=`<circle cx="125" cy="108" r="2.5" fill="#fff" stroke="#000" stroke-width=".35"/><path d="M123.6 108l1 1.2 2-2.6" stroke="#000" stroke-width=".4" fill="none"/><text x="130" y="109.2" font-size="3.2">Salah</text>`;
-  for(let b=0;b<Math.ceil(n/10);b++)for(let k=0;k<o;k++)s+=`<text x="${25+b*55+10+k*8}" y="162" font-size="3.4" text-anchor="middle" font-weight="700">${'ABCDE'[k]}</text>`;
-  for(let i=0;i<n;i++)s+=`<text x="${25+Math.floor(i/10)*55+6}" y="${169.2+(i%10)*9}" font-size="3.4" text-anchor="end">${i+1}</text>`;
+  ['Cara mengisi','Pakai pensil 2B atau pulpen hitam. Hitamkan bulatan penuh,','jangan dicoret/dicentang. Hapus bersih jika salah.','NIS: tulis angka di kotak, hitamkan angka yang sama.','PG: satu jawaban. PGK: hitamkan SEMUA jawaban benar.','BS: B = Benar, S = Salah. JD: hitamkan huruf pasangan.']
+    .forEach((t,i)=>s+=`<text x="85" y="${66+i*6}" font-size="${i?2.9:3.8}" ${i?'':'font-weight="700"'}>${t}</text>`);
+  s+=`<circle cx="90" cy="108" r="2.5" fill="#000"/><text x="95" y="109.2" font-size="3.2">Benar</text><circle cx="125" cy="108" r="2.5" fill="#fff" stroke="#000" stroke-width=".35"/><path d="M123.6 108l1 1.2 2-2.6" stroke="#000" stroke-width=".4" fill="none"/><text x="130" y="109.2" font-size="3.2">Salah</text>`;
+  L.heads.forEach(h=>{s+=`<text x="${h.ox}" y="${h.y+4}" font-size="3.2" font-weight="700">${h.t}</text>`;[...h.lb].forEach((l,k)=>s+=`<text x="${h.ox+10+k*7.5}" y="${h.y+4}" font-size="3.2" font-weight="700" text-anchor="middle">${l}</text>`);});
+  L.rows.forEach(r=>s+=`<text x="${r.ox+6}" y="${r.y+5.2}" font-size="3.4" text-anchor="end">${r.n}</text>`);
   L.q.forEach(b=>s+=bub(b));
-  s+=`<text x="105" y="270" font-size="2.6" text-anchor="middle" fill="#555">KhafaScan · ${n} soal · pilihan A–${'ABCDE'[o-1]} · cetak skala 100%</text>`;
+  s+=`<text x="105" y="272" font-size="2.6" text-anchor="middle" fill="#555">KhafaScan · konfigurasi ${cfg} · cetak skala 100%</text>`;
   $('sheet').innerHTML=s;
 }
-$('n').onchange=$('o').onchange=draw;draw();
+document.querySelectorAll('.bar input,.bar select').forEach(e=>e.onchange=draw);draw();
 </script></body></html>
