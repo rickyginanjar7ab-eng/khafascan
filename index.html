@@ -37,7 +37,7 @@ details{border:1px solid var(--line);border-radius:3px;padding:6px 10px;margin:8
 </div>
 <details id="gasbox"><summary>Sambungan Agenda Guru (Apps Script)</summary>
   <div class="row"><label style="flex:1;min-width:240px">URL Apps Script<input id="g_url"></label><label>Token<input id="g_tok" type="password" style="width:150px" autocomplete="off"></label></div>
-  <div class="row"><label>Semester<input id="g_sem" style="width:120px"></label><label>Guru (opsional)<input id="g_guru" style="width:150px"></label>
+  <div class="row"><label>Semester<input id="g_sem" list="dl_s" style="width:120px"></label><label>Guru (persis seperti di Agenda)<input id="g_guru" list="dl_g" style="width:200px"></label><datalist id="dl_s"></datalist><datalist id="dl_g"></datalist>
     <label>Masuk ke<select id="g_uh"><option value="auto">UH kosong pertama</option><option value="1">UH 1</option><option value="2">UH 2</option><option value="3">UH 3</option><option value="4">UH 4</option><option value="5">UH 5</option></select></label>
     <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="g_auto">Kirim otomatis jika yakin</label>
     <button id="g_test">Uji koneksi &amp; muat siswa</button></div>
@@ -137,10 +137,11 @@ function saveG(){localStorage.gas=JSON.stringify({url:$('g_url').value.trim(),to
 ['g_url','g_tok','g_sem','g_guru','g_uh','g_auto'].forEach(i=>$(i).onchange=saveG);
 async function api(p){const g=gs(),q=new URLSearchParams({app:'khafascan',p:JSON.stringify(Object.assign({token:g.token},p)),_:Date.now()});const r=await fetch(g.url+'?'+q,{redirect:'follow'});return r.json();}
 const info=t=>$('g_info').textContent=t;
+function setOpsi(g,sm){localStorage.opsi=JSON.stringify([g,sm]);$('dl_g').innerHTML=g.map(x=>`<option value="${x.replace(/"/g,'&quot;')}">`).join('');$('dl_s').innerHTML=sm.map(x=>`<option value="${x}">`).join('');}
 function buildRM(list){RM={};list.forEach(s=>RM[s.kelas+'|'+s.no]=s);}
 async function loadRoster(){const g=gs();
   if(!g.token){buildRM(JSON.parse(localStorage.roster||'[]'));info('Isi token dulu.');return;}
-  try{const r=await api({action:'roster'});if(!r.ok)throw new Error(r.error||'gagal');localStorage.roster=JSON.stringify(r.siswa);buildRM(r.siswa);info('Tersambung. '+r.siswa.length+' siswa dimuat.');}
+  try{const r=await api({action:'roster'});if(!r.ok)throw new Error(r.error||'gagal');localStorage.roster=JSON.stringify(r.siswa);buildRM(r.siswa);setOpsi(r.gurus||[],r.semesters||[]);info('Tersambung. '+r.siswa.length+' siswa dimuat.'+(g.guru?'':' Isi nama Guru agar siswa yang belum punya baris bisa dibuatkan baris baru.'));}
   catch(e){buildRM(JSON.parse(localStorage.roster||'[]'));info('Tidak tersambung ('+e.message+'). Memakai daftar tersimpan: '+Object.keys(RM).length+' siswa.');}}
 $('g_test').onclick=()=>{saveG();loadRoster();};
 // antrian jika offline
@@ -186,7 +187,7 @@ async function kirim(auto){
   const g=gs(),p={action:'kirim',ujianId:curId,ujianNama:$('uj').selectedOptions[0]?$('uj').selectedOptions[0].textContent:'',kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:g.uh,semester:g.sem,guru:g.guru};
   const rec=R.rec,nm=R.nama;$('st').textContent='Mengirim ke Agenda…';let r;
   try{r=await api(p);}catch(e){localStorage.antrian=JSON.stringify([...antrian(),Object.assign({token:g.token},p)]);toast('Tidak ada jaringan. Masuk antrian, dikirim otomatis nanti.');return done(rec,false);}
-  if(r.status=='tertulis'){toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai,{ujianId:curId,kelas:p.kelas,absen:p.absen});return done(rec,true);}
+  if(r.status=='tertulis'){toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai+(r.baru?' (baris baru dibuat)':''),{ujianId:curId,kelas:p.kelas,absen:p.absen});return done(rec,true);}
   if(r.status=='duplikat'){toast('Sudah pernah dikirim: '+r.nama+' ('+r.kolom+' = '+r.nilai+'). Tidak ditimpa.');return done(rec,true);}
   $('res').hidden=false;$('st').textContent='Tidak terkirim: '+(r.pesan||r.error||r.status);$('why').innerHTML='<b style="color:var(--red)">Tidak terkirim:</b> '+(r.pesan||r.error||r.status)+'. Nilai tidak ditulis ke sheet.';$('res').scrollIntoView({behavior:'smooth'});}
 function done(rec,sent){rec.terkirim=sent;localStorage.rec=JSON.stringify([...recs(),rec]);resume();}
@@ -229,5 +230,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!stream|
 $('snap').onclick=()=>{const v=$('v');if(v.videoWidth&&scanning)capture(v);};
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await createImageBitmap(f),img=grab(b,b.width,b.height),pts=findMarkers(img);
   if(!pts){$('st').textContent='Marker tidak ditemukan pada gambar ini.';return;}show(img,pts);};
-loadG();fillUj();setUj($('uj').value);buildRM(JSON.parse(localStorage.roster||'[]'));cnt();startCam();loadRoster().then(flush);
+loadG();fillUj();setUj($('uj').value);buildRM(JSON.parse(localStorage.roster||'[]'));{const o=JSON.parse(localStorage.opsi||'[[],[]]');setOpsi(o[0],o[1]);}cnt();startCam();loadRoster().then(flush);
 </script></main></body></html>
