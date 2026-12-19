@@ -8,45 +8,55 @@
 @media(prefers-color-scheme:dark){:root{--paper:#1d1f23;--ink:#ece8df;--line:#3a3d44;--red:#ff7b6e;--ok:#6fd09a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
-main{max-width:720px;margin:0 auto;padding:16px}
+main{max-width:720px;margin:0 auto;padding:16px 16px 90px}
 h1{font:600 26px "Source Serif 4",Georgia,serif;margin:4px 0 2px}
 p.sub{margin:0 0 12px;opacity:.7}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0}
 label{display:flex;flex-direction:column;font-size:13px;gap:3px}
-input,button,select,textarea{font:inherit;padding:7px 10px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:3px}
-button{cursor:pointer}button.p{background:var(--red);color:#fff;border-color:var(--red)}
+input,button,select{font:inherit;padding:7px 10px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:3px}
+button{cursor:pointer}button.p{background:var(--red);color:#fff;border-color:var(--red)}button:disabled{opacity:.4;cursor:not-allowed}
 button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .view{position:relative;border:1px solid var(--line);background:#000;min-height:160px}
 .view video,.view canvas{display:block;width:100%}
 .view canvas.ov{position:absolute;inset:0;height:100%;pointer-events:none}
 #st{margin:8px 0;font-weight:600}
+details{border:1px solid var(--line);border-radius:3px;padding:6px 10px;margin:8px 0}
 .q{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .q b{width:2.8em;text-align:right}.q small{width:2.8em;opacity:.6}.q button{padding:3px 9px}
 .q button.on{background:var(--ink);color:var(--paper)}.q button.ok{outline:2px solid var(--ok)}
-.q i{font-style:normal;color:var(--red)}.q img{background:#fff;border:1px solid var(--line)}
-details textarea{width:100%;height:80px;font:13px ui-monospace,monospace}
+.q i{font-style:normal;color:var(--red)}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 14px;border-radius:6px;max-width:92vw;z-index:9;display:flex;gap:12px;align-items:center;box-shadow:0 4px 18px #0006}
+#toast button{background:transparent;color:inherit;border-color:currentColor}
 </style></head><body><main>
 <h1>KhafaScan</h1>
-<p class="sub">Kamera siaga terus: masukkan lembar ke bingkai, hasil langsung muncul. <a href="lembar.html" style="color:var(--red)">Buat lembar jawaban</a></p>
+<p class="sub">Kamera siaga terus. Lembar masuk bingkai, terbaca, nama siswa muncul, nilai terkirim. <a href="lembar.html" style="color:var(--red)">Buat lembar</a></p>
 <div class="row">
   <label style="flex:1;min-width:200px">Ujian / kunci<select id="uj"></select></label><a href="kunci.html" style="color:var(--red);align-self:center">Atur kunci</a>
   <label>Nilai PGK<select id="pgk"><option value="full">semua benar</option><option value="part">sebagian</option></select></label>
   <label>Kepekaan <input id="sens" type="range" min="8" max="60" value="20"></label>
 </div>
-
+<details id="gasbox"><summary>Sambungan Agenda Guru (Apps Script)</summary>
+  <div class="row"><label style="flex:1;min-width:240px">URL Apps Script<input id="g_url"></label><label>Token<input id="g_tok" type="password" style="width:150px" autocomplete="off"></label></div>
+  <div class="row"><label>Semester<input id="g_sem" style="width:120px"></label><label>Guru (opsional)<input id="g_guru" style="width:150px"></label>
+    <label>Masuk ke<select id="g_uh"><option value="auto">UH kosong pertama</option><option value="1">UH 1</option><option value="2">UH 2</option><option value="3">UH 3</option><option value="4">UH 4</option><option value="5">UH 5</option></select></label>
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="g_auto">Kirim otomatis jika yakin</label>
+    <button id="g_test">Uji koneksi &amp; muat siswa</button></div>
+  <small id="g_info"></small></details>
 <div class="row"><button class="p" id="go" hidden>Aktifkan kamera</button><button id="snap">Pindai sekarang</button>
   <input id="file" type="file" accept="image/*"><span id="cnt"></span><button id="csv">Unduh CSV</button></div>
 <div id="st">Menyalakan kamera…</div>
 <div class="view"><video id="v" playsinline muted></video><canvas class="ov" id="ov"></canvas></div>
 <section id="res" hidden>
   <h2 style="font:600 20px 'Source Serif 4',serif;margin-bottom:4px">Hasil</h2>
-  <div class="row"><label>NIS<input id="nis"></label><div id="skor" style="font:600 22px 'Source Serif 4',serif"></div></div>
-  <div id="sum"></div>
-  <div class="row"><button class="p" id="next">Simpan &amp; pindai berikutnya</button><button id="drop">Buang</button></div>
+  <div class="row"><label>Kelas<input id="r_kls" style="width:100px"></label><label>No. absen<input id="r_abs" type="number" min="1" max="99" style="width:90px"></label>
+    <div id="r_nama" style="font:600 20px 'Source Serif 4',serif;min-width:160px"></div><div id="skor" style="font:600 22px 'Source Serif 4',serif"></div></div>
+  <div id="why"></div><div id="sum"></div>
+  <div class="row"><button class="p" id="send">Kirim ke Agenda</button><button id="next">Lanjut tanpa kirim</button><button id="drop">Buang</button></div>
   <div class="view"><canvas id="out"></canvas></div>
-  <p>Ketuk huruf untuk mengoreksi. ⚠ = bacaan ragu-ragu, periksa. <i style="color:var(--red)">*</i> = terisi ganda, <i style="color:var(--red)">-</i> = kosong.</p>
+  <p>Ketuk huruf untuk mengoreksi. ⚠ = bacaan ragu-ragu. <i style="color:var(--red)">*</i> = terisi ganda, <i style="color:var(--red)">-</i> = kosong.</p>
   <div id="list"></div>
 </section>
+<div id="toast" hidden></div>
 <script src="layout.js"></script>
 <script>
 const $=i=>document.getElementById(i),W=document.createElement('canvas'),X=W.getContext('2d',{willReadFrequently:true});
@@ -89,11 +99,11 @@ function homog(S,D){const A=[];S.forEach(([x,y],i)=>{const[u,v]=D[i];A.push([x,y
     for(let r=0;r<8;r++){if(r==i)continue;const f=A[r][i]/A[i][i];for(let c=i;c<9;c++)A[r][c]-=f*A[i][c];}}
   return A.map((r,i)=>r[8]/r[i]);}
 // 2) Baca bulatan: petakan mm lembar -> piksel foto; ukur gelap relatif terhadap kertas tepat di sekitar bulatan
-let cfg=CFG0,U={key:[]},L,R=null,stream,live,scanning=true,busy=false,smax=0,ocr=null;
+let cfg=CFG0,U={key:[]},L,R=null,curId='',stream,live,scanning=true,busy=false,smax=0,needGap=false,gapN=0,RM={};
 const db=()=>JSON.parse(localStorage.ujian||'{}');
 function fillUj(){const d=db();$('uj').innerHTML=Object.entries(d).map(([k,u])=>`<option value="${k}">${u.nama}</option>`).join('')||'<option value="">(belum ada kunci)</option>';
   $('uj').value=localStorage.aktif||'';if($('uj').selectedIndex<0)$('uj').selectedIndex=0;}
-function setUj(id){const u=db()[id];U={key:u?u.key:[]};cfg=u?u.cfg:(new URLSearchParams(location.search).get('c')||CFG0);L=LAYOUT(cfg);if(u)localStorage.aktif=id;R=null;$('res').hidden=true;scanning=true;}
+function setUj(id){const u=db()[id];U={key:u?u.key:[]};curId=u?id:'';cfg=u?u.cfg:(new URLSearchParams(location.search).get('c')||CFG0);L=LAYOUT(cfg);if(u)localStorage.aktif=id;R=null;$('res').hidden=true;scanning=true;}
 $('uj').onchange=()=>setUj($('uj').value);
 function read(img,pts){
   const h=homog(SHEET,pts.map(p=>[p.x,p.y]));
@@ -102,42 +112,90 @@ function read(img,pts){
   // cincin pembanding hanya di atas/bawah bulatan, supaya bulatan tetangga yang terisi tidak ikut menggelapkan pembanding
   const avg=(b,r0,r1,v)=>{let s=0,c=0;for(let y=-r1;y<=r1;y+=.4)for(let x=-r1;x<=r1;x+=.4){const d=x*x+y*y;if(d<r0*r0||d>r1*r1||(v&&Math.abs(y)<Math.abs(x)))continue;
     const g=at(b.x+x,b.y+y);if(g!=null){s+=g;c++}}return c?s/c:null};
-  const all=[...L.id,...L.q],thr=$('sens').value/100;
+  const all=[...L.abs,...L.kls,...L.q],thr=$('sens').value/100;
   all.forEach(b=>{const i=avg(b,0,2,0),r=avg(b,3.4,4.1,1);b.m=i==null||r==null?0:Math.max(0,1-i/r);b.f=b.m>thr;b.amb=Math.abs(b.m-thr)<thr*.35;});
   const ans=[],amb=[];
   L.rows.forEach((r,i)=>{const qs=L.q.filter(b=>b.i==i),f=qs.filter(b=>b.f).map(b=>r.lb[b.k]);
     ans.push(r.multi?(f.join('')||'-'):f.length==1?f[0]:f.length?'*':'-');amb.push(qs.some(b=>b.amb));});
-  let nis='';for(let c=0;c<6;c++){const f=L.id.filter(b=>b.c==c&&b.f).map(b=>b.d);nis+=f.length==1?f[0]:f.length?'*':'_';}
-  return{ans,amb,nis,all,P};}
+  // identitas: no. absen = puluhan+satuan; kelas = angka romawi (V/I/X) + huruf
+  const one=a=>a.length==1?a[0]:a.length?'*':'_',err=[];
+  const t=one(L.abs.filter(b=>b.r==0&&b.f).map(b=>b.d)),o=one(L.abs.filter(b=>b.r==1&&b.f).map(b=>b.d));
+  let absen=null;if(t==='*'||o==='*')err.push('No. absen terisi ganda');else if(o==='_')err.push('No. absen belum diisi');else absen=(t==='_'?0:t)*10+o;
+  const rb=L.kls.filter(b=>b.g=='R'&&b.f),V=rb.some(b=>b.k==0),X=rb.some(b=>b.k==4),I=rb.filter(b=>b.k>0&&b.k<4).length;
+  const rom=V&&!X?'V'+'I'.repeat(I):!V&&X&&I==0?'X':!V&&X&&I==1?'IX':null,lt=L.kls.filter(b=>b.g=='L'&&b.f).map(b=>b.ch);
+  let kelas=null;if(!rom)err.push('Angka kelas tidak terbaca');else if(lt.length!=1)err.push('Huruf kelas tidak terbaca');else kelas=rom+'-'+lt[0];
+  return{ans,amb,all,P,err,absenRead:absen,kelasRead:kelas,idAmb:[...L.abs,...L.kls].some(b=>b.amb)};}
 function score(r,a,k){if(!k)return 0;
   if(r.multi){const A=new Set(a=='-'?[]:a),K=new Set(k);let ok=0,bad=0;A.forEach(x=>K.has(x)?ok++:bad++);
     return $('pgk').value=='full'?(ok==K.size&&!bad?1:0):Math.max(0,(ok-bad)/K.size);}
   return a==k[0]?1:0;}
+// ===== Sambungan Apps Script =====
+const GAS0='https://script.google.com/macros/s/AKfycby28_pIRyDuWY_BZ-wGOrq9WuDfbR8wuwb2v7Fe2K5ibA05U2ro3AmHTGfakb1eoZ52Pg/exec';
+const gs=()=>Object.assign({url:GAS0,token:'',sem:'Semester 1',guru:'',uh:'auto',auto:true},JSON.parse(localStorage.gas||'{}'));
+function loadG(){const g=gs();$('g_url').value=g.url;$('g_tok').value=g.token;$('g_sem').value=g.sem;$('g_guru').value=g.guru;$('g_uh').value=g.uh;$('g_auto').checked=g.auto;}
+function saveG(){localStorage.gas=JSON.stringify({url:$('g_url').value.trim(),token:$('g_tok').value.trim(),sem:$('g_sem').value.trim(),guru:$('g_guru').value.trim(),uh:$('g_uh').value,auto:$('g_auto').checked});R&&render();}
+['g_url','g_tok','g_sem','g_guru','g_uh','g_auto'].forEach(i=>$(i).onchange=saveG);
+async function api(p){const g=gs(),q=new URLSearchParams({app:'khafascan',p:JSON.stringify(Object.assign({token:g.token},p)),_:Date.now()});const r=await fetch(g.url+'?'+q,{redirect:'follow'});return r.json();}
+const info=t=>$('g_info').textContent=t;
+function buildRM(list){RM={};list.forEach(s=>RM[s.kelas+'|'+s.no]=s);}
+async function loadRoster(){const g=gs();
+  if(!g.token){buildRM(JSON.parse(localStorage.roster||'[]'));info('Isi token dulu.');return;}
+  try{const r=await api({action:'roster'});if(!r.ok)throw new Error(r.error||'gagal');localStorage.roster=JSON.stringify(r.siswa);buildRM(r.siswa);info('Tersambung. '+r.siswa.length+' siswa dimuat.');}
+  catch(e){buildRM(JSON.parse(localStorage.roster||'[]'));info('Tidak tersambung ('+e.message+'). Memakai daftar tersimpan: '+Object.keys(RM).length+' siswa.');}}
+$('g_test').onclick=()=>{saveG();loadRoster();};
+// antrian jika offline
+const antrian=()=>JSON.parse(localStorage.antrian||'[]');
+async function flush(){const q=antrian(),sisa=[];for(const p of q){try{const r=await api(p);if(!(r.status=='tertulis'||r.status=='duplikat'))sisa.push(p);}catch(e){sisa.push(p);}}localStorage.antrian=JSON.stringify(sisa);cnt();}
+let tt;function toast(msg,undo){const t=$('toast');t.hidden=false;t.innerHTML='<span></span>'+(undo?'<button>Batalkan</button>':'');t.firstChild.textContent=msg;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,undo?12000:6000);
+  if(undo)t.querySelector('button').onclick=async()=>{t.querySelector('button').disabled=true;try{const r=await api({action:'batal',ujianId:undo.ujianId,kelas:undo.kelas,absen:undo.absen});t.firstChild.textContent=r.ok?'Dibatalkan, sel dikosongkan.':(r.pesan||r.error||'Gagal membatalkan');}catch(e){t.firstChild.textContent='Gagal membatalkan (tidak ada jaringan).';}};}
 function show(img,pts){
   R=read(img,pts);scanning=false;const o=$('out'),c=o.getContext('2d');o.width=img.w;o.height=img.h;c.drawImage(W,0,0);
   R.all.forEach(b=>{const[u,v]=R.P(b.x,b.y),[u2]=R.P(b.x+2.5,b.y);c.beginPath();c.arc(u,v,Math.abs(u2-u),0,7);
     c.lineWidth=2;c.strokeStyle=b.f?'#2ecc71':'rgba(255,255,255,.35)';c.stroke();});
-  $('res').hidden=false;$('nis').value=R.nis;render();$('st').textContent='Terbaca. Periksa hasil, lalu simpan.';$('res').scrollIntoView({behavior:'smooth'});}
+  $('r_kls').value=R.kelasRead||'';$('r_abs').value=R.absenRead||'';R.idFixed=false;render();
+  if(!R.reasons.length&&gs().auto)kirim(true);
+  else{$('res').hidden=false;$('st').textContent='Perlu dicek, lihat hasil.';$('res').scrollIntoView({behavior:'smooth'});}}
 function render(){
-  const key=U.key,part={};let tot=0,warn=0,nokey=0;$('list').innerHTML='';
-  L.rows.forEach((r,i)=>{const a=R.ans[i],k=key[i]||'',p=score(r,a,k),w=R.amb[i]||a=='*';tot+=p;warn+=w;nokey+=!k;
+  const key=U.key,part={};let tot=0,warn=0,nokey=0,blank=0;$('list').innerHTML='';
+  L.rows.forEach((r,i)=>{const a=R.ans[i],k=key[i]||'',p=score(r,a,k),w=R.amb[i]||a=='*';tot+=p;warn+=w;nokey+=!k;blank+=a=='-';
     (part[r.t]=part[r.t]||[0,0]);part[r.t][0]+=p;part[r.t][1]++;
     const d=document.createElement('div');d.className='q';
     d.innerHTML=`<b>${r.n}</b><small>${r.t}</small>`+[...r.lb].map(l=>`<button class="${a!='-'&&a!='*'&&a.includes(l)?'on ':''}${k.includes(l)?'ok':''}" data-i="${i}" data-l="${l}">${l}</button>`).join('')+(w?'<i>⚠</i> ':'')+(/[*-]/.test(a)?`<i>${a}</i>`:'');
     $('list').append(d);});
-  const pct=tot/L.rows.length*100;
-  $('skor').textContent='Nilai '+(+pct.toFixed(1));
-  $('sum').textContent=Object.entries(part).map(([t,[s,n]])=>`${t} ${+s.toFixed(1)}/${n}`).join(' · ')+(warn?` · ${warn} baris perlu dicek ⚠`:'')+(nokey?` · kunci belum diisi ${nokey} baris`:'');
-  R.rec={nis:$('nis').value,nilai:+pct.toFixed(1),jawaban:R.ans.join(' '),waktu:new Date().toISOString()};}
+  const pct=+(tot/L.rows.length*100).toFixed(1);Object.assign(R,{pct,warn,nokey,blank});
+  $('skor').textContent='Nilai '+pct;
+  $('sum').textContent=Object.entries(part).map(([t,[s,n]])=>`${t} ${+s.toFixed(1)}/${n}`).join(' · ');
+  R.kelas=$('r_kls').value.trim().toUpperCase().replace(/\s+/g,'')||null;const n=parseInt($('r_abs').value,10);R.absen=n>0?n:null;
+  const s=R.kelas&&R.absen?RM[R.kelas+'|'+R.absen]:null;R.nama=s?s.nama:'';
+  $('r_nama').textContent=s?s.nama:(R.kelas&&R.absen?'(tidak ada di daftar siswa)':'');$('r_nama').style.color=s?'var(--ok)':'var(--red)';
+  const w=[],g=gs();
+  if(!R.idFixed){w.push(...R.err);if(R.idAmb)w.push('Bacaan kelas/no. absen ragu-ragu');}
+  if(R.kelas&&R.absen&&!R.nama)w.push('Siswa tidak ada di daftar');
+  if(!R.kelas||!R.absen)w.push('Kelas/no. absen belum lengkap');
+  if(warn)w.push(warn+' baris ragu-ragu atau terisi ganda');if(nokey)w.push('Kunci belum lengkap ('+nokey+' baris)');
+  if(blank>L.rows.length*.4)w.push('Banyak jawaban kosong ('+blank+')');if(!g.token)w.push('Token Apps Script belum diisi');
+  R.reasons=[...new Set(w)];
+  $('why').innerHTML=R.reasons.length?'<b>Perlu dicek:</b> '+R.reasons.join(' · '):'<b style="color:var(--ok)">Semua yakin.</b>';
+  $('send').disabled=!(R.kelas&&R.absen&&R.nama&&!nokey&&g.token);
+  R.rec={kelas:R.kelas||'',absen:R.absen||'',nama:R.nama,nilai:pct,jawaban:R.ans.join(' '),waktu:new Date().toISOString(),terkirim:false};}
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,l=b.dataset.l;let a=R.ans[i];
   if(L.rows[i].multi){const s=new Set(a=='-'||a=='*'?[]:a);s.has(l)?s.delete(l):s.add(l);a=[...s].sort().join('')||'-';}else a=l;
   R.ans[i]=a;R.amb[i]=false;render();};
-$('nis').oninput=()=>R&&render();$('pgk').onchange=()=>R&&render();
+$('r_kls').oninput=$('r_abs').oninput=()=>{if(R){R.idFixed=true;render();}};$('pgk').onchange=()=>R&&render();
+async function kirim(auto){
+  const g=gs(),p={action:'kirim',ujianId:curId,ujianNama:$('uj').selectedOptions[0]?$('uj').selectedOptions[0].textContent:'',kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:g.uh,semester:g.sem,guru:g.guru};
+  const rec=R.rec,nm=R.nama;$('st').textContent='Mengirim ke Agenda…';let r;
+  try{r=await api(p);}catch(e){localStorage.antrian=JSON.stringify([...antrian(),Object.assign({token:g.token},p)]);toast('Tidak ada jaringan. Masuk antrian, dikirim otomatis nanti.');return done(rec,false);}
+  if(r.status=='tertulis'){toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai,{ujianId:curId,kelas:p.kelas,absen:p.absen});return done(rec,true);}
+  if(r.status=='duplikat'){toast('Sudah pernah dikirim: '+r.nama+' ('+r.kolom+' = '+r.nilai+'). Tidak ditimpa.');return done(rec,true);}
+  $('res').hidden=false;$('st').textContent='Tidak terkirim: '+(r.pesan||r.error||r.status);$('why').innerHTML='<b style="color:var(--red)">Tidak terkirim:</b> '+(r.pesan||r.error||r.status)+'. Nilai tidak ditulis ke sheet.';$('res').scrollIntoView({behavior:'smooth'});}
+function done(rec,sent){rec.terkirim=sent;localStorage.rec=JSON.stringify([...recs(),rec]);resume();}
+$('send').onclick=()=>kirim(false);
 // Simpan / lanjut: kamera tidak pernah dimatikan
-const recs=()=>JSON.parse(localStorage.rec||'[]'),cnt=()=>$('cnt').textContent=recs().length+' lembar tersimpan';
-function resume(){$('res').hidden=true;scanning=true;smax=0;cnt();scrollTo({top:0,behavior:'smooth'});$('st').textContent='Siap. Masukkan lembar berikutnya ke bingkai.';}
-$('next').onclick=()=>{localStorage.rec=JSON.stringify([...recs(),R.rec]);resume();};$('drop').onclick=resume;
-$('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/"/g,'""')+'"',t=['nis,nilai,jawaban,waktu',...recs().map(r=>[r.nis,r.nilai,r.jawaban,r.waktu].map(q).join(','))].join('\n');
+const recs=()=>JSON.parse(localStorage.rec||'[]'),cnt=()=>$('cnt').textContent=recs().length+' lembar'+(antrian().length?' · '+antrian().length+' antri':'');
+function resume(){$('res').hidden=true;scanning=true;smax=0;needGap=true;gapN=0;cnt();$('st').textContent='Siap. Angkat lembar tadi, masukkan lembar berikutnya.';}
+$('next').onclick=()=>done(R.rec,false);$('drop').onclick=resume;
+$('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/"/g,'""')+'"',t=['kelas,absen,nama,nilai,terkirim,jawaban,waktu',...recs().map(r=>[r.kelas,r.absen,r.nama,r.nilai,r.terkirim?'ya':'tidak',r.jawaban,r.waktu].map(q).join(','))].join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='hasil-khafascan.csv';a.click();};
 // 3) Kamera siaga: satu frame resolusi tinggi dipakai untuk deteksi DAN pembacaan
 function down(h){const w=h.w>>1,hh=h.h>>1,g=new Uint8Array(w*hh);
@@ -155,6 +213,7 @@ function tickRun(){const v=$('v');if(!v.videoWidth||!stream||!scanning)return;
   const good=!!pts&&pts.every((p,i)=>Math.hypot(p.x-F.t[i][0],p.y-F.t[i][1])<F.gw*.09);
   c.lineWidth=Math.max(3,lo.w/200);c.strokeStyle=good?'#2ecc71':'#fff';c.setLineDash([14,10]);c.strokeRect(F.gx,F.gy,F.gw,F.gh);c.setLineDash([]);
   F.t.forEach(([x,y],i)=>{const m=F.gw*(i==2?.07:.05);c.strokeRect(x-m/2,y-m/2,m,m);});
+  if(needGap){if(pts){gapN=0;$('st').textContent='Angkat lembar yang tadi, lalu masukkan lembar berikutnya.';}else if(++gapN>=2){needGap=false;$('st').textContent='Siap. Masukkan lembar ke bingkai.';}return;}
   if(!pts){$('st').textContent='Masukkan lembar ke bingkai: 4 kotak hitam sudut tepat di 4 kotak target.';return;}
   c.strokeStyle='#2ecc71';c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.closePath();c.stroke();
   const sh=sharp(lo,pts);smax=Math.max(sh,smax*.97);
@@ -170,5 +229,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!stream|
 $('snap').onclick=()=>{const v=$('v');if(v.videoWidth&&scanning)capture(v);};
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await createImageBitmap(f),img=grab(b,b.width,b.height),pts=findMarkers(img);
   if(!pts){$('st').textContent='Marker tidak ditemukan pada gambar ini.';return;}show(img,pts);};
-fillUj();setUj($('uj').value);cnt();startCam();
+loadG();fillUj();setUj($('uj').value);buildRM(JSON.parse(localStorage.roster||'[]'));cnt();startCam();loadRoster().then(flush);
 </script></main></body></html>

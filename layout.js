@@ -11,13 +11,18 @@ const parseCfg = s => {
   return { pg, pgk, bs, o, jd };
 };
 const TT = { PG: 'PG (pilih satu jawaban)', PGK: 'PGK (pilih jawaban lebih dari satu)', BS: 'BENAR / SALAH' };
+const KLS_N = 4, Y0 = 106, SL = 20;   // huruf kelas A..D, soal mulai y=106mm, 20 slot per kolom
 const LAYOUT = cfg => {
   const C = parseCfg(cfg);
-  const L = { C, r: 2.5, id: [], q: [], rows: [], heads: [], want: C.pg + C.pgk + C.bs + C.jd.reduce((s, g) => s + g.items, 0),
+  const L = { C, r: 2.5, abs: [], kls: [], q: [], rows: [], heads: [], want: C.pg + C.pgk + C.bs + C.jd.reduce((s, g) => s + g.items, 0),
     M: [{ id: 'TL', x: 15, y: 15, s: 10 }, { id: 'TR', x: 195, y: 15, s: 10 }, { id: 'BR', x: 195, y: 282, s: 14 }, { id: 'BL', x: 15, y: 282, s: 10 }] };
-  for (let c = 0; c < 6; c++) for (let d = 0; d < 10; d++) L.id.push({ c, d, x: 30 + c * 8, y: 76 + d * 7 });
-  const L5 = 'ABCDE'.slice(0, C.o), SL = 12, PX = 7.5; let col = 0, slot = 0, num = 0;
-  const addRow = (t, lb, multi, n, g) => { const ox = 25 + col * 55, y = 168 + slot * 8, i = L.rows.length;
+  // No. absen: 2 baris (r=0 puluhan, r=1 satuan) x 10 digit (urutan 1 2 3 4 5 6 7 8 9 0)
+  for (let r = 0; r < 2; r++) for (let k = 0; k < 10; k++) L.abs.push({ r, k, d: (k + 1) % 10, x: 38 + k * 8, y: 69 + r * 8 });
+  // Kelas: angka romawi lewat 5 bulatan V I I I X (VII = V+I+I, VIII = V+I+I+I, IX = I+X), lalu 1 huruf kelas
+  ['V', 'I', 'I', 'I', 'X'].forEach((sym, k) => L.kls.push({ g: 'R', k, sym, x: 124 + k * 8, y: 43 }));
+  for (let k = 0; k < KLS_N; k++) L.kls.push({ g: 'L', k, ch: 'ABCDEFGH'[k], x: 170 + k * 8, y: 43 });
+  const L5 = 'ABCDE'.slice(0, C.o), PX = 7.5; let col = 0, slot = 0, num = 0;
+  const addRow = (t, lb, multi, n, g) => { const ox = 25 + col * 55, y = Y0 + slot * 8, i = L.rows.length;
     L.rows.push({ i, t, lb, multi, n, ox, y, g }); [...lb].forEach((_, k) => L.q.push({ i, k, x: ox + 10 + k * PX, y: y + 4 })); slot++; };
   out: {
     for (const [t, n, lb, multi] of [['PG', C.pg, L5, false], ['PGK', C.pgk, L5, true], ['BS', C.bs, 'BS', false]].filter(s => s[1] > 0)) {
@@ -25,7 +30,7 @@ const LAYOUT = cfg => {
       while (left > 0) {
         if (slot >= SL - 1) { col++; slot = 0; }
         if (col > 2) break out;
-        L.heads.push({ t: first ? TT[t] : TT[t].split(' (')[0] + ' (lanjutan)', lb, ox: 25 + col * 55, y: 168 + slot * 8 }); slot++; first = false;
+        L.heads.push({ t: first ? TT[t] : TT[t].split(' (')[0] + ' (lanjutan)', lb, ox: 25 + col * 55, y: Y0 + slot * 8 }); slot++; first = false;
         while (left > 0 && slot < SL) { addRow(t, lb, multi, ++num); left--; }
         if (left > 0) { col++; slot = 0; }
       }
@@ -35,7 +40,7 @@ const LAYOUT = cfg => {
       if (slot + 1 + g.items > SL) { col++; slot = 0; }
       if (col > 2) break out;
       const nomor = ++num;
-      L.heads.push({ t: 'MENJODOHKAN no. ' + nomor, lb, ox: 25 + col * 55, y: 168 + slot * 8 }); slot++;
+      L.heads.push({ t: 'MENJODOHKAN no. ' + nomor, lb, ox: 25 + col * 55, y: Y0 + slot * 8 }); slot++;
       for (let j = 0; j < g.items; j++) addRow('JD', lb, false, nomor + 'abcde'[j], nomor);
     }
   }
@@ -45,17 +50,21 @@ const LAYOUT = cfg => {
 const sheetSVG = (L, cfg, key) => {
   const K = !!key, kk = i => (key && key[i]) || '';
   let s = '';
+  const T = (x, y, t, a = '', sz = 3.2) => `<text x="${x}" y="${y}" font-size="${sz}" ${a}>${t}</text>`;
+  const bub = b => `<circle cx="${b.x}" cy="${b.y}" r="2.5" fill="#fff" stroke="#000" stroke-width=".35"/>`;
   L.M.forEach(m => s += `<rect x="${m.x - m.s / 2}" y="${m.y - m.s / 2}" width="${m.s}" height="${m.s}" fill="#000"/>`);
-  s += `<text x="105" y="26" text-anchor="middle" font-size="7" font-weight="700">${K ? 'KUNCI JAWABAN' : 'LEMBAR JAWABAN'}</text>`;
-  [['Nama', 38], ['Kelas', 46], ['Tanggal', 54]].forEach(([t, y]) => s += `<text x="25" y="${y}" font-size="3.6">${t}</text><line x1="42" y1="${y + .8}" x2="185" y2="${y + .8}" stroke="#000" stroke-width=".3"/>`);
-  s += `<text x="30" y="61" font-size="3.6" font-weight="700">NIS</text>`;
-  for (let c = 0; c < 6; c++) s += `<rect x="${26.5 + c * 8}" y="63" width="7" height="8" fill="none" stroke="#000" stroke-width=".3"/>`;
-  for (let d = 0; d < 10; d++) s += `<text x="23" y="${77.2 + d * 7}" font-size="3" text-anchor="middle">${d}</text>`;
-  L.id.forEach(b => s += `<circle cx="${b.x}" cy="${b.y}" r="2.5" fill="#fff" stroke="#000" stroke-width=".35"/>`);
-  ['Cara mengisi', 'Pakai pensil 2B atau pulpen hitam. Hitamkan bulatan penuh,', 'jangan dicoret/dicentang. Hapus bersih jika salah.', 'NIS: tulis angka di kotak, hitamkan angka yang sama.',
-    'PG: satu jawaban. PGK: hitamkan SEMUA jawaban benar.', 'B/S: B = Benar, S = Salah. Menjodohkan: hitamkan huruf pasangan tiap butir.']
-    .forEach((t, i) => s += `<text x="85" y="${66 + i * 6}" font-size="${i ? 2.9 : 3.8}" ${i ? '' : 'font-weight="700"'}>${t}</text>`);
-  s += `<circle cx="90" cy="108" r="2.5" fill="#000"/><text x="95" y="109.2" font-size="3.2">Benar</text><circle cx="125" cy="108" r="2.5" fill="#fff" stroke="#000" stroke-width=".35"/><path d="M123.6 108l1 1.2 2-2.6" stroke="#000" stroke-width=".4" fill="none"/><text x="130" y="109.2" font-size="3.2">Salah</text>`;
+  s += T(105, 26, K ? 'KUNCI JAWABAN' : 'LEMBAR JAWABAN', 'text-anchor="middle" font-weight="700"', 7);
+  [['Nama', 38], ['Tanggal', 46]].forEach(([t, y]) => s += T(25, y, t, '', 3.6) + `<line x1="42" y1="${y + .8}" x2="100" y2="${y + .8}" stroke="#000" stroke-width=".3"/>`);
+  s += T(106, 44.6, 'Kelas', 'font-weight="700"', 3.6) + T(163, 44.2, '–', 'text-anchor="middle"', 4);
+  L.kls.forEach(b => s += T(b.x, b.y - 5, b.sym || b.ch, 'text-anchor="middle" font-weight="700"', 3.4) + bub(b));
+  s += T(25, 58, 'No. Absen', 'font-weight="700"', 3.6) + T(48, 58, '(satu bulatan puluhan, satu bulatan satuan)', '', 2.4);
+  for (let k = 0; k < 10; k++) s += T(38 + k * 8, 64.3, (k + 1) % 10, 'text-anchor="middle"', 3.2);
+  s += T(34, 70.3, 'Puluhan', 'text-anchor="end"', 2.6) + T(34, 78.3, 'Satuan', 'text-anchor="end"', 2.6);
+  L.abs.forEach(b => s += bub(b));
+  ['Cara mengisi', 'Pakai pensil 2B atau pulpen hitam.', 'Hitamkan bulatan penuh, jangan dicoret.', 'Hapus bersih jika salah.', 'Kelas: VII = V+I+I, VIII = V+I+I+I, IX = I+X.',
+    'PGK: hitamkan SEMUA jawaban benar.', 'B/S: B = Benar, S = Salah.', 'Menjodohkan: hitamkan huruf pasangan.']
+    .forEach((t, i) => s += T(118, 58 + i * 5, t, i ? '' : 'font-weight="700"', i ? 2.8 : 3.6));
+  s += `<circle cx="121" cy="100" r="2.5" fill="#000"/>` + T(126, 101.2, 'Benar') + `<circle cx="152" cy="100" r="2.5" fill="#fff" stroke="#000" stroke-width=".35"/><path d="M150.6 100l1 1.2 2-2.6" stroke="#000" stroke-width=".4" fill="none"/>` + T(157, 101.2, 'Salah');
   L.heads.forEach(h => {
     s += `<text x="${h.ox}" y="${h.y + 3}" font-size="2.7" font-weight="700">${h.t}</text>`;
     [...h.lb].forEach((l, k) => s += `<text x="${h.ox + 10 + k * 7.5}" y="${h.y + 6.8}" font-size="3.2" font-weight="700" text-anchor="middle">${l}</text>`);
