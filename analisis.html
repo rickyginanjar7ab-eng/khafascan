@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KhafaScan · Analisis Soal</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f6f3ec;--ink:#22252b;--red:#b8322a;--line:#d8d2c4;--ok:#2d7a4f;--warn:#a86a00}
+@media(prefers-color-scheme:dark){:root{--paper:#1d1f23;--ink:#ece8df;--line:#3a3d44;--red:#ff7b6e;--ok:#6fd09a;--warn:#e0b050}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:16px}
+h1{font:600 26px "Source Serif 4",Georgia,serif;margin:4px 0 2px}h2{font:600 18px "Source Serif 4",Georgia,serif;margin:18px 0 6px}
+p.sub{margin:0 0 12px;opacity:.7}a{color:var(--red)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0}
+label{display:flex;flex-direction:column;font-size:13px;gap:3px}
+select,button{font:inherit;padding:7px 10px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:3px}
+button{cursor:pointer}button.p{background:var(--red);color:#fff;border-color:var(--red)}button:disabled{opacity:.4;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.card{border:1px solid var(--line);border-radius:4px;padding:8px 10px}.card b{display:block;font:600 20px "Source Serif 4",serif}.card span{font-size:12px;opacity:.7}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--paper)}.sc{overflow-x:auto;max-height:70vh}
+.t2{display:inline-block;margin:0 18px 8px 0;vertical-align:top}.t2 td,.t2 th{padding:2px 10px 2px 0}
+.rk-P{color:var(--ok);font-weight:600}.rk-X{color:var(--red);font-weight:600}.rk-W{color:var(--warn);font-weight:600}
+#msg{margin:8px 0;font-weight:600}
+</style></head><body><main>
+<h1>Analisis Soal</h1>
+<p class="sub">Analisis butir berdasarkan Arikunto, per jenjang, dari scan yang tersimpan di browser ini. <a href="index.html">Kembali ke scanner</a></p>
+<div class="row">
+  <label>Ujian<select id="uj"></select></label>
+  <label>Jenjang<select id="jn"></select></label>
+  <label>Nilai PGK<select id="pgk"><option value="full">semua benar</option><option value="part">sebagian</option></select></label>
+  <button class="p" id="go">Hitung</button><button id="csv" disabled>Unduh CSV</button><button id="csvAll" disabled>Unduh semua jenjang (1 file)</button>
+</div>
+<div id="msg"></div><div id="out"></div>
+<script src="layout.js"></script>
+<script src="analisis-core.js"></script>
+<script>
+const $=i=>document.getElementById(i),db=()=>JSON.parse(localStorage.ujian||'{}'),recs=()=>JSON.parse(localStorage.rec||'[]');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ujian=()=>{const id=$('uj').value,u=db()[id];return u?Object.assign({id},u):null;};
+function fillUj(){const d=db(),r=recs();$('uj').innerHTML=Object.entries(d).map(([k,u])=>`<option value="${k}">${esc(u.nama)} (${r.filter(x=>x.ujianId==k&&x.ans).length} scan)</option>`).join('')||'<option value="">(belum ada ujian)</option>';
+  if(localStorage.aktif&&d[localStorage.aktif])$('uj').value=localStorage.aktif;fillJn();}
+function fillJn(){const u=ujian();$('jn').innerHTML=(u?daftarJenjang(u,recs()):['Semua']).map(j=>`<option>${j}</option>`).join('');}
+$('uj').onchange=()=>{fillJn();$('out').innerHTML='';$('msg').textContent='';$('csv').disabled=$('csvAll').disabled=true;};
+let HASIL=null;
+const tbl=(h,rows)=>`<table class="t2"><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`;
+const rkc=r=>r=='Pertahankan'?'rk-P':/Buang|Periksa/.test(r)?'rk-X':'rk-W';
+function tampil(a){
+  const c=(b,s)=>`<div class="card"><b>${b}</b><span>${s}</span></div>`;
+  $('out').innerHTML=`<h2>Ringkasan · ${esc(a.nama)} · jenjang ${a.jn}</h2><div class="grid">
+   ${c(a.N,'siswa')}${c(a.K,'butir soal')}${c(a.mean.toFixed(1),'rata-rata nilai')}${c(a.sd.toFixed(1),'simpangan baku')}${c(a.min.toFixed(1)+' – '+a.max.toFixed(1),'nilai terendah – tertinggi')}
+   ${c(a.avgTK.toFixed(1)+'%','rata-rata TK')}${c(a.avgDP.toFixed(2),'rata-rata DP')}${c(a.nValid+' / '+a.nInvalid,'valid / tidak valid (r tabel '+a.rt.toFixed(3)+')')}
+   ${c(a.alpha.toFixed(2),'reliabilitas alpha · '+a.catAlpha)}${c(Math.round(a.pct*100)+'% = '+a.g,'kelompok atas/bawah (siswa)')}</div>
+   <h2>Sebaran kategori</h2>${tbl(['Tingkat Kesukaran','Soal'],a.tkTab)}${tbl(['Daya Pembeda','Soal'],a.dpTab)}${tbl(['Validitas (kategori)','Soal'],a.valTab)}${tbl(['Rekomendasi','Soal'],a.rekTab)}${tbl(['Tipe','Soal','TK rata-rata (%)'],a.tipeTab.map(x=>[x[0],x[1],x[2].toFixed(1)]))}
+   <h2>Tabel per soal</h2><div class="sc"><table><tr><th>No</th><th>Tipe</th><th>Kunci</th><th>TK (%)</th><th>Kat. TK</th><th>DP</th><th>Kat. DP</th><th>r</th><th>Validitas</th><th>Tdk jwb</th><th>Sebaran</th><th>Catatan</th><th>Rekomendasi</th><th>Alasan</th></tr>
+   ${a.rows.map(x=>`<tr><td>${x.n}</td><td>${x.tipe=='JD'?'MJ':x.tipe}</td><td>${esc(x.kunci)}</td><td>${(x.tk*100).toFixed(1)}</td><td>${x.katTK}</td><td>${x.dp.toFixed(3)}</td><td>${x.katDP}</td><td>${x.r.toFixed(3)}</td><td>${x.valid?'Valid':'Tidak valid'} (${x.katR})</td><td>${x.tj}</td><td>${esc(x.sebaran)}</td><td>${esc(x.catatan)}</td><td class="${rkc(x.rek)}">${x.rek}</td><td>${esc(x.alasan)}</td></tr>`).join('')}</table></div>
+   <p><small>${esc(KRITERIA)}</small></p>`;}
+$('go').onclick=()=>{const u=ujian();HASIL=null;$('csv').disabled=$('csvAll').disabled=true;
+  if(!u){$('msg').textContent='Belum ada ujian/kunci tersimpan.';return;}
+  const a=analisis(u,recs(),$('jn').value,$('pgk').value);
+  if(a.error){$('msg').textContent=a.error;$('out').innerHTML='';return;}
+  $('msg').textContent='';HASIL=a;tampil(a);$('csv').disabled=false;$('csvAll').disabled=false;};
+const tgl=()=>new Date().toLocaleString('id-ID');
+const unduh=(teks,nama)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+teks],{type:'text/csv'}));a.download=nama;a.click();};
+const nm=()=>(ujian().nama||'ujian').replace(/[^\w-]+/g,'_');
+$('csv').onclick=()=>HASIL&&unduh(csvAnalisis(HASIL,tgl()),'analisis-'+nm()+'-'+HASIL.jn+'.csv');
+$('csvAll').onclick=()=>{const u=ujian(),bag=[];daftarJenjang(u,recs()).forEach(j=>{const a=analisis(u,recs(),j,$('pgk').value);bag.push(a.error?'"Jenjang '+j+'","'+a.error+'"':csvAnalisis(a,tgl()));});unduh(bag.join('\n\n\n'),'analisis-'+nm()+'-semua-jenjang.csv');};
+fillUj();
+</script></main></body></html>

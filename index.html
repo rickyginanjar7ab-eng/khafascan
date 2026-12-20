@@ -29,7 +29,7 @@ details{border:1px solid var(--line);border-radius:3px;padding:6px 10px;margin:8
 #toast button{background:transparent;color:inherit;border-color:currentColor}
 </style></head><body><main>
 <h1>KhafaScan</h1>
-<p class="sub">Kamera siaga terus. Lembar masuk bingkai, terbaca, nama siswa muncul, nilai terkirim. <a href="lembar.html" style="color:var(--red)">Buat lembar</a></p>
+<p class="sub">Kamera siaga terus. Lembar masuk bingkai, terbaca, nama siswa muncul, nilai terkirim. <a href="lembar.html" style="color:var(--red)">Buat lembar</a> · <a href="analisis.html" style="color:var(--red)">Analisis soal</a></p>
 <div class="row">
   <label style="flex:1;min-width:200px">Ujian / kunci<select id="uj"></select></label><a href="kunci.html" style="color:var(--red);align-self:center">Atur kunci</a>
   <label>Nilai PGK<select id="pgk"><option value="full">semua benar</option><option value="part">sebagian</option></select></label>
@@ -39,7 +39,7 @@ details{border:1px solid var(--line);border-radius:3px;padding:6px 10px;margin:8
   <div class="row"><label style="flex:1;min-width:240px">URL Apps Script<input id="g_url"></label><label>Token<input id="g_tok" type="password" style="width:150px" autocomplete="off"></label></div>
   <div class="row"><label>Semester<input id="g_sem" list="dl_s" style="width:120px"></label><label>Guru (persis seperti di Agenda)<input id="g_guru" list="dl_g" style="width:200px"></label><datalist id="dl_s"></datalist><datalist id="dl_g"></datalist>
     <label>Masuk ke<select id="g_uh"><option value="auto">UH kosong pertama</option><option value="1">UH 1</option><option value="2">UH 2</option><option value="3">UH 3</option><option value="4">UH 4</option><option value="5">UH 5</option></select></label>
-    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="g_auto">Kirim otomatis jika yakin</label>
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="g_auto">Kirim otomatis setelah scan</label>
     <button id="g_test">Uji koneksi &amp; muat siswa</button></div>
   <small id="g_info"></small></details>
 <div class="row"><button class="p" id="go" hidden>Aktifkan kamera</button><button id="snap">Pindai sekarang</button>
@@ -51,11 +51,14 @@ details{border:1px solid var(--line);border-radius:3px;padding:6px 10px;margin:8
   <div class="row"><label>Kelas<input id="r_kls" style="width:100px"></label><label>No. absen<input id="r_abs" type="number" min="1" max="99" style="width:90px"></label>
     <div id="r_nama" style="font:600 20px 'Source Serif 4',serif;min-width:160px"></div><div id="skor" style="font:600 22px 'Source Serif 4',serif"></div></div>
   <div id="why"></div><div id="sum"></div>
-  <div class="row"><button class="p" id="send">Kirim ke Agenda</button><button id="next">Lanjut tanpa kirim</button><button id="drop">Buang</button></div>
+  <div class="row"><button class="p" id="send">Kirim ke Agenda</button><button id="next">Simpan tanpa kirim</button><button id="drop">Buang / tutup</button></div>
   <div class="view"><canvas id="out"></canvas></div>
   <p>Ketuk huruf untuk mengoreksi. ⚠ = bacaan ragu-ragu. <i style="color:var(--red)">*</i> = terisi ganda, <i style="color:var(--red)">-</i> = kosong.</p>
   <div id="list"></div>
 </section>
+<section id="rw"><h2 style="font:600 20px 'Source Serif 4',serif;margin-bottom:4px">Riwayat scan</h2>
+  <div class="row"><label>Cari<input id="rw_q" placeholder="nama / kelas / ujian"></label><small>Ketuk Edit untuk memperbaiki jawaban yang salah baca, lalu kirim ulang.</small></div>
+  <div id="rw_list"></div></section>
 <div id="toast" hidden></div>
 <script src="layout.js"></script>
 <script>
@@ -146,16 +149,42 @@ async function loadRoster(){const g=gs();
 $('g_test').onclick=()=>{saveG();loadRoster();};
 // antrian jika offline
 const antrian=()=>JSON.parse(localStorage.antrian||'[]');
-async function flush(){const q=antrian(),sisa=[];for(const p of q){try{const r=await api(p);if(!(r.status=='tertulis'||r.status=='duplikat'))sisa.push(p);}catch(e){sisa.push(p);}}localStorage.antrian=JSON.stringify(sisa);cnt();}
+async function flush(){const q=antrian(),sisa=[];for(const p of q){try{const r=await api(p);if(['tertulis','duplikat','dikoreksi','sama'].includes(r.status)){const a=recs(),x=a.find(y=>y.id==p.recId);if(x){x.terkirim=true;saveRecs(a);}}}catch(e){sisa.push(p);}}localStorage.antrian=JSON.stringify(sisa);cnt();}
 let tt;function toast(msg,undo){const t=$('toast');t.hidden=false;t.innerHTML='<span></span>'+(undo?'<button>Batalkan</button>':'');t.firstChild.textContent=msg;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,undo?12000:6000);
   if(undo)t.querySelector('button').onclick=async()=>{t.querySelector('button').disabled=true;try{const r=await api({action:'batal',ujianId:undo.ujianId,kelas:undo.kelas,absen:undo.absen});t.firstChild.textContent=r.ok?'Dibatalkan, sel dikosongkan.':(r.pesan||r.error||'Gagal membatalkan');}catch(e){t.firstChild.textContent='Gagal membatalkan (tidak ada jaringan).';}};}
+// ===== Riwayat scan (teks di localStorage, foto di IndexedDB) =====
+const recs=()=>JSON.parse(localStorage.rec||'[]'),saveRecs=a=>localStorage.rec=JSON.stringify(a);
+const cnt=()=>{$('cnt').textContent=recs().length+' lembar'+(antrian().length?' · '+antrian().length+' antri':'');renderRw();};
+function upsert(rec){const a=recs(),i=a.findIndex(x=>x.id==rec.id);if(i>=0)a[i]=rec;else a.push(rec);saveRecs(a);}
+const idb=new Promise((res,rej)=>{try{const q=indexedDB.open('khafascan',1);q.onupgradeneeded=()=>q.result.createObjectStore('img');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}catch(e){rej(e)}});
+idb.catch(()=>{});   // tanpa IndexedDB (mis. mode privat) foto tidak disimpan, fitur lain tetap jalan
+const putImg=(k,b)=>idb.then(d=>{d.transaction('img','readwrite').objectStore('img').put(b,k)}).catch(()=>{});
+const getImg=k=>idb.then(d=>new Promise(r=>{const q=d.transaction('img').objectStore('img').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})).catch(()=>null);
+function removeRec(id){saveRecs(recs().filter(x=>x.id!=id));idb.then(d=>d.transaction('img','readwrite').objectStore('img').delete(id)).catch(()=>{});}
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ujNama=()=>$('uj').selectedOptions[0]?$('uj').selectedOptions[0].textContent:'';
+function renderRw(){const q=($('rw_q').value||'').toLowerCase(),a=recs().slice().reverse().filter(r=>!q||((r.nama||'')+' '+(r.kelas||'')+' '+(r.ujianNama||'')).toLowerCase().includes(q)).slice(0,60);
+  $('rw_list').innerHTML=a.map(r=>`<div class="q"><b style="width:4.2em">${esc(r.kelas)}-${esc(r.absen)}</b><span style="flex:1;min-width:150px">${esc(r.nama)||'(tanpa nama)'} <small style="width:auto">${esc(r.ujianNama)}</small></span><b style="width:3em">${esc(r.nilai)}</b><small style="width:auto">${r.terkirim?'✓ terkirim':'belum terkirim'}</small>${r.ans?`<button data-id="${r.id}">Edit</button>`:''}</div>`).join('')||'<p>Belum ada scan.</p>';}
+$('rw_q').oninput=renderRw;$('rw_list').onclick=e=>{const b=e.target.closest('button[data-id]');if(b)editRec(b.dataset.id);};
+
 function show(img,pts){
-  R=read(img,pts);scanning=false;const o=$('out'),c=o.getContext('2d');o.width=img.w;o.height=img.h;c.drawImage(W,0,0);
+  R=read(img,pts);scanning=false;R.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);R.waktu=new Date().toISOString();R.terkirim=false;
+  const o=$('out'),c=o.getContext('2d');o.width=img.w;o.height=img.h;c.drawImage(W,0,0);
   R.all.forEach(b=>{const[u,v]=R.P(b.x,b.y),[u2]=R.P(b.x+2.5,b.y);c.beginPath();c.arc(u,v,Math.abs(u2-u),0,7);
     c.lineWidth=2;c.strokeStyle=b.f?'#2ecc71':'rgba(255,255,255,.35)';c.stroke();});
-  $('r_kls').value=R.kelasRead||'';$('r_abs').value=R.absenRead||'';R.idFixed=false;render();
-  if(!R.reasons.length&&gs().auto)kirim(true);
-  else{$('res').hidden=false;$('st').textContent='Perlu dicek, lihat hasil.';$('res').scrollIntoView({behavior:'smooth'});}}
+  o.toBlob(b=>b&&putImg(R.id,b),'image/jpeg',.6);
+  $('r_kls').readOnly=$('r_abs').readOnly=false;$('r_kls').value=R.kelasRead||'';$('r_abs').value=R.absenRead||'';R.idFixed=false;render();
+  upsert(R.rec);cnt();
+  // langsung kirim; hanya berhenti bila TIDAK mungkin dikirim (siswa/kunci/token belum ada)
+  if(!R.block.length&&gs().auto)kirim(true);
+  else{$('res').hidden=false;$('st').textContent=R.block.length?'Belum bisa dikirim, lihat hasil.':'Hasil terbaca.';$('res').scrollIntoView({behavior:'smooth'});}}
+async function editRec(id){
+  const rec=recs().find(x=>x.id==id);if(!rec||!rec.ans){toast('Data lama ini tidak bisa diedit.');return;}
+  scanning=false;cfg=rec.cfg;L=LAYOUT(cfg);const u=db()[rec.ujianId];U={key:u?u.key:rec.key};curId=rec.ujianId;
+  R={ans:rec.ans.slice(),amb:rec.ans.map(()=>false),err:[],idAmb:false,idFixed:true,all:[],id:rec.id,waktu:rec.waktu,terkirim:rec.terkirim,editing:true,ujianNama:rec.ujianNama};
+  $('r_kls').value=rec.kelas;$('r_abs').value=rec.absen;$('r_kls').readOnly=$('r_abs').readOnly=!!rec.terkirim;   // siswa yang sudah terkirim tidak boleh pindah ke siswa lain
+  const o=$('out');o.width=o.height=0;const b=await getImg(id);if(b){try{const bm=await createImageBitmap(b);o.width=bm.width;o.height=bm.height;o.getContext('2d').drawImage(bm,0,0);}catch(e){}}
+  render();$('res').hidden=false;$('st').textContent='Mengedit '+(rec.nama||'scan')+'. Ubah jawaban lalu kirim ulang.';$('res').scrollIntoView({behavior:'smooth'});}
 function render(){
   const key=U.key,part={};let tot=0,warn=0,nokey=0,blank=0;$('list').innerHTML='';
   L.rows.forEach((r,i)=>{const a=R.ans[i],k=key[i]||'',p=score(r,a,k),w=R.amb[i]||a=='*';tot+=p;warn+=w;nokey+=!k;blank+=a=='-';
@@ -169,34 +198,38 @@ function render(){
   R.kelas=$('r_kls').value.trim().toUpperCase().replace(/\s+/g,'')||null;const n=parseInt($('r_abs').value,10);R.absen=n>0?n:null;
   const s=R.kelas&&R.absen?RM[R.kelas+'|'+R.absen]:null;R.nama=s?s.nama:'';
   $('r_nama').textContent=s?s.nama:(R.kelas&&R.absen?'(tidak ada di daftar siswa)':'');$('r_nama').style.color=s?'var(--ok)':'var(--red)';
-  const w=[],g=gs();
-  if(!R.idFixed){w.push(...R.err);if(R.idAmb)w.push('Bacaan kelas/no. absen ragu-ragu');}
-  if(R.kelas&&R.absen&&!R.nama)w.push('Siswa tidak ada di daftar');
-  if(!R.kelas||!R.absen)w.push('Kelas/no. absen belum lengkap');
-  if(warn)w.push(warn+' baris ragu-ragu atau terisi ganda');if(nokey)w.push('Kunci belum lengkap ('+nokey+' baris)');
-  if(blank>L.rows.length*.4)w.push('Banyak jawaban kosong ('+blank+')');if(!g.token)w.push('Token Apps Script belum diisi');
-  R.reasons=[...new Set(w)];
-  $('why').innerHTML=R.reasons.length?'<b>Perlu dicek:</b> '+R.reasons.join(' · '):'<b style="color:var(--ok)">Semua yakin.</b>';
-  $('send').disabled=!(R.kelas&&R.absen&&R.nama&&!nokey&&g.token);
-  R.rec={kelas:R.kelas||'',absen:R.absen||'',nama:R.nama,nilai:pct,jawaban:R.ans.join(' '),waktu:new Date().toISOString(),terkirim:false};}
+  // hanya syarat yang membuat pengiriman mustahil yang menahan; keraguan bacaan hanya catatan
+  const hard=[],soft=[],g=gs();
+  if(!R.idFixed)hard.push(...R.err);
+  if(!R.kelas||!R.absen){if(!hard.length)hard.push('Kelas/no. absen belum lengkap');}else if(!R.nama)hard.push('Siswa tidak ada di daftar siswa');
+  if(nokey)hard.push('Kunci belum lengkap ('+nokey+' baris)');if(!g.token)hard.push('Token Apps Script belum diisi');
+  if(R.idAmb&&!R.idFixed)soft.push('kelas/no. absen ragu-ragu');if(warn)soft.push(warn+' baris ragu-ragu atau terisi ganda');if(blank>L.rows.length*.4)soft.push('banyak jawaban kosong ('+blank+')');
+  R.block=[...new Set(hard)];
+  $('why').innerHTML=(R.block.length?'<b style="color:var(--red)">Belum bisa dikirim:</b> '+R.block.join(' · '):'<b style="color:var(--ok)">Siap dikirim.</b>')+(soft.length?'<br><small>Catatan (tidak menahan pengiriman): '+soft.join(' · ')+'. Jika ada salah baca, edit jawaban di Riwayat lalu kirim ulang.</small>':'');
+  $('send').disabled=!!R.block.length;$('send').textContent=R.terkirim?'Kirim ulang (koreksi nilai)':'Kirim ke Agenda';
+  R.rec={id:R.id,ujianId:curId,ujianNama:R.ujianNama||ujNama(),cfg,key:U.key.slice(),kelas:R.kelas||'',absen:R.absen||'',nama:R.nama,ans:R.ans.slice(),nilai:pct,waktu:R.waktu,terkirim:!!R.terkirim};}
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,l=b.dataset.l;let a=R.ans[i];
   if(L.rows[i].multi){const s=new Set(a=='-'||a=='*'?[]:a);s.has(l)?s.delete(l):s.add(l);a=[...s].sort().join('')||'-';}else a=l;
   R.ans[i]=a;R.amb[i]=false;render();};
 $('r_kls').oninput=$('r_abs').oninput=()=>{if(R){R.idFixed=true;render();}};$('pgk').onchange=()=>R&&render();
 async function kirim(auto){
-  const g=gs(),p={action:'kirim',ujianId:curId,ujianNama:$('uj').selectedOptions[0]?$('uj').selectedOptions[0].textContent:'',kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:g.uh,semester:g.sem,guru:g.guru};
-  const rec=R.rec,nm=R.nama;$('st').textContent='Mengirim ke Agenda…';let r;
-  try{r=await api(p);}catch(e){localStorage.antrian=JSON.stringify([...antrian(),Object.assign({token:g.token},p)]);toast('Tidak ada jaringan. Masuk antrian, dikirim otomatis nanti.');return done(rec,false);}
-  if(r.status=='tertulis'){toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai+(r.baru?' (baris baru dibuat)':''),{ujianId:curId,kelas:p.kelas,absen:p.absen});return done(rec,true);}
-  if(r.status=='duplikat'){toast('Sudah pernah dikirim: '+r.nama+' ('+r.kolom+' = '+r.nilai+'). Tidak ditimpa.');return done(rec,true);}
-  $('res').hidden=false;$('st').textContent='Tidak terkirim: '+(r.pesan||r.error||r.status);$('why').innerHTML='<b style="color:var(--red)">Tidak terkirim:</b> '+(r.pesan||r.error||r.status)+'. Nilai tidak ditulis ke sheet.';$('res').scrollIntoView({behavior:'smooth'});}
-function done(rec,sent){rec.terkirim=sent;localStorage.rec=JSON.stringify([...recs(),rec]);resume();}
+  const g=gs(),rec=R.rec,edit=!!R.terkirim,baru=!R.editing;
+  const p={action:edit?'koreksi':'kirim',ujianId:rec.ujianId,ujianNama:rec.ujianNama,kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:g.uh,semester:g.sem,guru:g.guru,recId:rec.id};
+  $('st').textContent='Mengirim ke Agenda…';let r;
+  try{r=await api(p);if(edit&&r.status=='tidak_ada'){p.action='kirim';r=await api(p);}}
+  catch(e){localStorage.antrian=JSON.stringify([...antrian(),Object.assign({token:g.token},p)]);rec.terkirim=false;upsert(rec);toast('Tidak ada jaringan. Masuk antrian, dikirim otomatis nanti.');return resume();}
+  if(r.status=='tertulis'){rec.terkirim=true;upsert(rec);toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai+(r.baru?' (baris baru dibuat)':''),{ujianId:rec.ujianId,kelas:p.kelas,absen:p.absen});return resume();}
+  if(r.status=='dikoreksi'||r.status=='sama'){rec.terkirim=true;upsert(rec);toast('✓ Dikoreksi: '+r.nama+' · '+r.kolom+' '+(r.sebelumnya!==undefined?r.sebelumnya+' → ':'')+r.nilai);return resume();}
+  if(r.status=='duplikat'){
+    if(R.editing){R.terkirim=true;rec.terkirim=true;upsert(rec);render();toast('Nilai siswa ini sudah tertulis di sheet ('+r.kolom+' = '+r.nilai+'). Tekan "Kirim ulang (koreksi nilai)" untuk mengubahnya.');return;}
+    removeRec(rec.id);toast('Siswa ini sudah punya nilai di ujian ini ('+r.kolom+' = '+r.nilai+'), tidak ditimpa. Untuk mengubah, Edit scan sebelumnya di Riwayat.');return resume();}
+  rec.terkirim=!!R.terkirim;upsert(rec);cnt();
+  $('res').hidden=false;$('st').textContent='Tidak terkirim: '+(r.pesan||r.error||r.status);$('why').innerHTML='<b style="color:var(--red)">Tidak terkirim:</b> '+esc(r.pesan||r.error||r.status)+'. Nilai tidak ditulis ke sheet. Scan tersimpan di Riwayat.';$('res').scrollIntoView({behavior:'smooth'});}
 $('send').onclick=()=>kirim(false);
-// Simpan / lanjut: kamera tidak pernah dimatikan
-const recs=()=>JSON.parse(localStorage.rec||'[]'),cnt=()=>$('cnt').textContent=recs().length+' lembar'+(antrian().length?' · '+antrian().length+' antri':'');
-function resume(){$('res').hidden=true;scanning=true;smax=0;needGap=true;gapN=0;cnt();$('st').textContent='Siap. Angkat lembar tadi, masukkan lembar berikutnya.';}
-$('next').onclick=()=>done(R.rec,false);$('drop').onclick=resume;
-$('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/"/g,'""')+'"',t=['kelas,absen,nama,nilai,terkirim,jawaban,waktu',...recs().map(r=>[r.kelas,r.absen,r.nama,r.nilai,r.terkirim?'ya':'tidak',r.jawaban,r.waktu].map(q).join(','))].join('\n');
+function resume(){setUj($('uj').value);smax=0;needGap=true;gapN=0;cnt();$('st').textContent='Siap. Angkat lembar tadi, masukkan lembar berikutnya.';}
+$('next').onclick=()=>{upsert(R.rec);resume();};
+$('drop').onclick=()=>{if(!R.editing)removeRec(R.id);resume();};
+$('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/"/g,'""')+'"',t=['kelas,absen,nama,nilai,terkirim,jawaban,waktu',...recs().map(r=>[r.kelas,r.absen,r.nama,r.nilai,r.terkirim?'ya':'tidak',(r.ans?r.ans.join(' '):r.jawaban),r.waktu].map(q).join(','))].join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='hasil-khafascan.csv';a.click();};
 // 3) Kamera siaga: satu frame resolusi tinggi dipakai untuk deteksi DAN pembacaan
 function down(h){const w=h.w>>1,hh=h.h>>1,g=new Uint8Array(w*hh);
