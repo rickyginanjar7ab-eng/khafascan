@@ -1,5 +1,5 @@
 // KhafaScan: analisis butir soal (Arikunto). Murni perhitungan, tanpa DOM. Format mengikuti ekspor "Analisis" Agenda Guru.
-// Satu baris lembar = satu butir (bobot 1). Butir menjodohkan dianalisis per butir (mis. 26a, 26b).
+// Satu baris lembar = satu butir. Bobot PGK = jumlah kunci pada metode poin, selain itu 1. Butir menjodohkan dianalisis per butir (mis. 26a, 26b).
 const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
 const vari = a => { const m = mean(a); return mean(a.map(x => (x - m) ** 2)); };   // varians populasi
 function pearson(x, y) {
@@ -17,17 +17,6 @@ const catDP = dp => { const d = Math.round(dp * 100) / 100; return d < 0 ? 'Nega
 const catR = r => r < 0 ? 'Negatif' : r < .2 ? 'Sangat Rendah' : r < .4 ? 'Rendah' : r < .6 ? 'Cukup' : r < .8 ? 'Tinggi' : 'Sangat Tinggi';
 const catRel = a => a >= .8 ? 'Sangat Tinggi' : a >= .6 ? 'Tinggi' : a >= .4 ? 'Cukup' : a >= .2 ? 'Rendah' : 'Sangat Rendah';
 const jenjangDari = kelas => String(kelas || '').split('-')[0].trim().toUpperCase();
-
-// skor satu butir (0..1), sama dengan penilaian di scanner
-function skorButir(row, a, k, mode) {
-  if (!k) return 0;
-  if (row.multi) {
-    const A = new Set(a == '-' || a == '*' ? [] : a), K = new Set(k); let ok = 0, bad = 0;
-    A.forEach(x => K.has(x) ? ok++ : bad++);
-    return mode == 'full' ? (ok == K.size && !bad ? 1 : 0) : Math.max(0, (ok - bad) / K.size);
-  }
-  return a == k[0] ? 1 : 0;
-}
 
 // data ujian -> daftar scan unik (satu siswa satu kali, ambil yang terbaru) pada konfigurasi lembar yang sama
 function ambilScan(ujian, recs, jn) {
@@ -52,18 +41,19 @@ function analisis(ujian, recs, jn, mode) {
   const N = list.length;
   if (items.length < 2) return { error: 'Kunci jawaban belum lengkap (minimal 2 butir berkunci).' };
   if (N < 10) return { error: 'Data terlalu sedikit: ' + N + ' siswa' + (jn && jn !== 'Semua' ? ' pada jenjang ' + jn : '') + ' (minimal 10).' };
-  const K = items.length, S = list.map(r => items.map(it => skorButir(it, r.ans[it.i], key[it.i], mode)));
-  const T = S.map(row => row.reduce((a, b) => a + b, 0)), nilai = T.map(t => t / K * 100);
+  const K = items.length, P = list.map(r => items.map(it => poinButir(it, r.ans[it.i], key[it.i], mode)));
+  const S = P.map(row => row.map(x => x.p)), M = items.map((_, j) => P[0][j].m);   // S = poin per butir, M = poin maksimum (bobot)
+  const T = S.map(row => row.reduce((a, b) => a + b, 0)), Tmax = M.reduce((a, b) => a + b, 0), nilai = T.map(t => t / Tmax * 100);
   const pct = N >= 100 ? .27 : .5, g = pct == .5 ? Math.floor(N / 2) : Math.round(pct * N);   // Arikunto: N >= 100 -> 27%, selain itu 50%
   const ord = T.map((_, i) => i).sort((a, b) => T[b] - T[a]), top = ord.slice(0, g), bot = ord.slice(N - g);
   const rt = rTabel(N - 2), vT = vari(T);
   const rows = items.map((it, j) => {
-    const col = S.map(s => s[j]), tk = mean(col), dp = mean(top.map(i => col[i])) - mean(bot.map(i => col[i])), r = pearson(col, T);
+    const bb = M[j], col = S.map(s => s[j]), tk = mean(col) / bb, dp = (mean(top.map(i => col[i])) - mean(bot.map(i => col[i]))) / bb, r = pearson(col, T);
     const cnt = {}; [...it.lb].forEach(l => cnt[l] = 0); let tj = 0, ganda = 0;
     list.forEach(rr => { const a = rr.ans[it.i]; if (a == '-') tj++; else if (a == '*') ganda++; else [...a].forEach(l => { if (l in cnt) cnt[l]++; }); });
     let sebaran = [...it.lb].map(l => l + ':' + cnt[l]).join(' '); const cat = [];
     if (it.multi) {
-      const penuh = col.filter(x => x >= 1).length, nol = col.filter(x => x <= 0).length;
+      const penuh = col.filter(x => x >= bb).length, nol = col.filter(x => x <= 0).length;
       sebaran += ' | penuh ' + penuh + ', sebagian ' + (N - penuh - nol) + ', nol ' + nol;
     } else {
       const kl = key[it.i][0], pen = [...it.lb].filter(l => l != kl);
@@ -81,7 +71,7 @@ function analisis(ujian, recs, jn, mode) {
     if (tk < .15) al.push('terlalu sukar (TK ' + Math.round(tk * 100) + '%)'); if (tk >= .90) al.push('terlalu mudah (TK ' + Math.round(tk * 100) + '%)');
     if (dp2 >= .20 && dp2 < .40) al.push('DP cukup (' + dp.toFixed(2) + ')');
     if (rek == 'Pertahankan') al.push(dp2 > .70 ? 'DP baik sekali, valid' : 'DP baik, valid');
-    return { n: it.n, tipe: it.t, kunci: it.multi ? [...key[it.i]].join(',') : key[it.i], bobot: 1, tk, katTK: catTK(tk), dp, katDP: catDP(dp), r, katR: catR(r), valid, tj, sebaran, catatan: cat.join('; '), rek, alasan: al.join('; '), varI: vari(col) };
+    return { n: it.n, tipe: it.t, kunci: it.multi ? [...key[it.i]].join(',') : key[it.i], bobot: bb, tk, katTK: catTK(tk), dp, katDP: catDP(dp), r, katR: catR(r), valid, tj, sebaran, catatan: cat.join('; '), rek, alasan: al.join('; '), varI: vari(col) };
   });
   const alpha = K / (K - 1) * (1 - rows.reduce((s, x) => s + x.varI, 0) / vT);
   const hitung = (arr, f, urut) => urut.map(k => [k, arr.filter(x => f(x) == k).length]);
@@ -99,7 +89,7 @@ function analisis(ujian, recs, jn, mode) {
   };
 }
 
-const KRITERIA = 'Arikunto (TK, DP, reliabilitas); pengecoh berfungsi bila dipilih >= 5%. Kelompok atas/bawah: 27% bila N >= 100, selain itu 50%. Validitas butir: korelasi product moment butir-skor total, valid bila r hitung > r tabel 5% (df = N-2, dua sisi). Kolom Rekomendasi menggabungkan TK, DP, dan validitas butir (aturan turunan, bukan bagian dari buku), berurutan: 1) DP atau r negatif = Periksa kunci / buang; 2) tidak valid (r <= r tabel) = Buang / ganti; 3) DP < 0,20 = Revisi; 4) TK >= 0,90 atau < 0,15 = Tinjau tingkat kesulitan; 5) DP 0,20-0,40 = Perbaiki sedikit; 6) selain itu = Pertahankan. Keputusan akhir tetap pada guru. Satu baris lembar = satu butir (bobot 1); butir menjodohkan dianalisis per butir.';
+const KRITERIA = 'Arikunto (TK, DP, reliabilitas); pengecoh berfungsi bila dipilih >= 5%. Kelompok atas/bawah: 27% bila N >= 100, selain itu 50%. Validitas butir: korelasi product moment butir-skor total, valid bila r hitung > r tabel 5% (df = N-2, dua sisi). Kolom Rekomendasi menggabungkan TK, DP, dan validitas butir (aturan turunan, bukan bagian dari buku), berurutan: 1) DP atau r negatif = Periksa kunci / buang; 2) tidak valid (r <= r tabel) = Buang / ganti; 3) DP < 0,20 = Revisi; 4) TK >= 0,90 atau < 0,15 = Tinjau tingkat kesulitan; 5) DP 0,20-0,40 = Perbaiki sedikit; 6) selain itu = Pertahankan. Keputusan akhir tetap pada guru. Satu baris lembar = satu butir; bobot PGK = jumlah kunci pada metode poin (benar +1, salah -1, minimal 0), selain itu 1. Butir menjodohkan dianalisis per butir.';
 function csvAnalisis(a, tanggal) {
   const q = s => '"' + String(s).replace(/"/g, '""') + '"', L = r => r.map(q).join(',');
   const f1 = x => x.toFixed(1), f2 = x => x.toFixed(2), f3 = x => x.toFixed(3);

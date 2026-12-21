@@ -28,7 +28,7 @@ th{position:sticky;top:0;background:var(--paper)}.sc{overflow-x:auto;max-height:
 <div class="row">
   <label>Ujian<select id="uj"></select></label>
   <label>Jenjang<select id="jn"></select></label>
-  <label>Nilai PGK<select id="pgk"><option value="full">semua benar</option><option value="part">sebagian</option></select></label>
+  <label>Nilai PGK<select id="pgk"><option value="poin">poin (benar +1, salah −1, min 0)</option><option value="part">sebagian (pecahan)</option><option value="full">semua benar</option></select></label>
   <button class="p" id="go">Hitung</button><button id="csv" disabled>Unduh CSV</button><button id="csvAll" disabled>Unduh semua jenjang (1 file)</button>
 </div>
 <div id="msg"></div><div id="out"></div>

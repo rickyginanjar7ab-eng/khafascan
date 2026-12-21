@@ -32,12 +32,12 @@ details{border:1px solid var(--line);border-radius:3px;padding:6px 10px;margin:8
 <p class="sub">Kamera siaga terus. Lembar masuk bingkai, terbaca, nama siswa muncul, nilai terkirim. <a href="lembar.html" style="color:var(--red)">Buat lembar</a> · <a href="analisis.html" style="color:var(--red)">Analisis soal</a></p>
 <div class="row">
   <label style="flex:1;min-width:200px">Ujian / kunci<select id="uj"></select></label><a href="kunci.html" style="color:var(--red);align-self:center">Atur kunci</a>
-  <label>Nilai PGK<select id="pgk"><option value="full">semua benar</option><option value="part">sebagian</option></select></label>
+  <label>Nilai PGK<select id="pgk"><option value="poin">poin: benar +1, salah −1, min 0</option><option value="part">sebagian (pecahan)</option><option value="full">semua benar</option></select></label>
   <label>Kepekaan <input id="sens" type="range" min="8" max="60" value="20"></label>
 </div>
 <details id="gasbox"><summary>Sambungan Agenda Guru (Apps Script)</summary>
   <div class="row"><label style="flex:1;min-width:240px">URL Apps Script<input id="g_url"></label><label>Token<input id="g_tok" type="password" style="width:150px" autocomplete="off"></label></div>
-  <div class="row"><label>Semester<input id="g_sem" list="dl_s" style="width:120px"></label><label>Guru (persis seperti di Agenda)<input id="g_guru" list="dl_g" style="width:200px"></label><datalist id="dl_s"></datalist><datalist id="dl_g"></datalist>
+  <div class="row"><label>Semester<select id="g_sem" style="min-width:120px"></select></label><label>Guru (dari Agenda)<select id="g_guru" style="min-width:210px"></select></label>
     <label>Masuk ke<select id="g_uh"><option value="auto">UH kosong pertama</option><option value="1">UH 1</option><option value="2">UH 2</option><option value="3">UH 3</option><option value="4">UH 4</option><option value="5">UH 5</option></select></label>
     <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="g_auto">Kirim otomatis setelah scan</label>
     <button id="g_test">Uji koneksi &amp; muat siswa</button></div>
@@ -50,7 +50,7 @@ details{border:1px solid var(--line);border-radius:3px;padding:6px 10px;margin:8
   <h2 style="font:600 20px 'Source Serif 4',serif;margin-bottom:4px">Hasil</h2>
   <div class="row"><label>Kelas<input id="r_kls" style="width:100px"></label><label>No. absen<input id="r_abs" type="number" min="1" max="99" style="width:90px"></label>
     <div id="r_nama" style="font:600 20px 'Source Serif 4',serif;min-width:160px"></div><div id="skor" style="font:600 22px 'Source Serif 4',serif"></div></div>
-  <div id="why"></div><div id="sum"></div>
+  <div id="why"></div><div id="uhinfo" style="margin:4px 0;font-weight:600"></div><div id="sum"></div>
   <div class="row"><button class="p" id="send">Kirim ke Agenda</button><button id="next">Simpan tanpa kirim</button><button id="drop">Buang / tutup</button></div>
   <div class="view"><canvas id="out"></canvas></div>
   <p>Ketuk huruf untuk mengoreksi. ⚠ = bacaan ragu-ragu. <i style="color:var(--red)">*</i> = terisi ganda, <i style="color:var(--red)">-</i> = kosong.</p>
@@ -128,10 +128,6 @@ function read(img,pts){
   const rom=V&&!X?'V'+'I'.repeat(I):!V&&X&&I==0?'X':!V&&X&&I==1?'IX':null,lt=L.kls.filter(b=>b.g=='L'&&b.f).map(b=>b.ch);
   let kelas=null;if(!rom)err.push('Angka kelas tidak terbaca');else if(lt.length!=1)err.push('Huruf kelas tidak terbaca');else kelas=rom+'-'+lt[0];
   return{ans,amb,all,P,err,absenRead:absen,kelasRead:kelas,idAmb:[...L.abs,...L.kls].some(b=>b.amb)};}
-function score(r,a,k){if(!k)return 0;
-  if(r.multi){const A=new Set(a=='-'?[]:a),K=new Set(k);let ok=0,bad=0;A.forEach(x=>K.has(x)?ok++:bad++);
-    return $('pgk').value=='full'?(ok==K.size&&!bad?1:0):Math.max(0,(ok-bad)/K.size);}
-  return a==k[0]?1:0;}
 // ===== Sambungan Apps Script =====
 const GAS0='https://script.google.com/macros/s/AKfycby28_pIRyDuWY_BZ-wGOrq9WuDfbR8wuwb2v7Fe2K5ibA05U2ro3AmHTGfakb1eoZ52Pg/exec';
 const gs=()=>Object.assign({url:GAS0,token:'',sem:'Semester 1',guru:'',uh:'auto',auto:true},JSON.parse(localStorage.gas||'{}'));
@@ -140,11 +136,14 @@ function saveG(){localStorage.gas=JSON.stringify({url:$('g_url').value.trim(),to
 ['g_url','g_tok','g_sem','g_guru','g_uh','g_auto'].forEach(i=>$(i).onchange=saveG);
 async function api(p){const g=gs(),q=new URLSearchParams({app:'khafascan',p:JSON.stringify(Object.assign({token:g.token},p)),_:Date.now()});const r=await fetch(g.url+'?'+q,{redirect:'follow'});return r.json();}
 const info=t=>$('g_info').textContent=t;
-function setOpsi(g,sm){localStorage.opsi=JSON.stringify([g,sm]);$('dl_g').innerHTML=g.map(x=>`<option value="${x.replace(/"/g,'&quot;')}">`).join('');$('dl_s').innerHTML=sm.map(x=>`<option value="${x}">`).join('');}
+function fillSel(id,list,cur,ph){const e=$(id),A=[...list];if(cur&&!A.includes(cur))A.push(cur);e.innerHTML=`<option value="">${ph}</option>`+A.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');e.value=cur||'';}
+function setOpsi(g,sm){localStorage.opsi=JSON.stringify([g,sm]);let c=gs();
+  if(!c.guru&&g.length===1){localStorage.gas=JSON.stringify(Object.assign(c,{guru:g[0]}));c=gs();}   // satu-satunya guru langsung terpilih
+  fillSel('g_guru',g,c.guru,'(pilih guru)');fillSel('g_sem',sm.length?sm:['Semester 1','Semester 2'],c.sem,'(pilih semester)');}
 function buildRM(list){RM={};list.forEach(s=>RM[s.kelas+'|'+s.no]=s);}
 async function loadRoster(){const g=gs();
   if(!g.token){buildRM(JSON.parse(localStorage.roster||'[]'));info('Isi token dulu.');return;}
-  try{const r=await api({action:'roster'});if(!r.ok)throw new Error(r.error||'gagal');localStorage.roster=JSON.stringify(r.siswa);buildRM(r.siswa);setOpsi(r.gurus||[],r.semesters||[]);info('Tersambung. '+r.siswa.length+' siswa dimuat.'+(g.guru?'':' Isi nama Guru agar siswa yang belum punya baris bisa dibuatkan baris baru.'));}
+  try{const r=await api({action:'roster'});if(!r.ok)throw new Error(r.error||'gagal');localStorage.roster=JSON.stringify(r.siswa);buildRM(r.siswa);setOpsi(r.gurus||[],r.semesters||[]);info('Tersambung. '+r.siswa.length+' siswa dan '+(r.gurus||[]).length+' guru dimuat dari Agenda.'+(g.guru?'':' Pilih Guru agar siswa yang belum punya baris bisa dibuatkan baris baru.'));}
   catch(e){buildRM(JSON.parse(localStorage.roster||'[]'));info('Tidak tersambung ('+e.message+'). Memakai daftar tersimpan: '+Object.keys(RM).length+' siswa.');}}
 $('g_test').onclick=()=>{saveG();loadRoster();};
 // antrian jika offline
@@ -167,6 +166,18 @@ function renderRw(){const q=($('rw_q').value||'').toLowerCase(),a=recs().slice()
   $('rw_list').innerHTML=a.map(r=>`<div class="q"><b style="width:4.2em">${esc(r.kelas)}-${esc(r.absen)}</b><span style="flex:1;min-width:150px">${esc(r.nama)||'(tanpa nama)'} <small style="width:auto">${esc(r.ujianNama)}</small></span><b style="width:3em">${esc(r.nilai)}</b><small style="width:auto">${r.terkirim?'✓ terkirim':'belum terkirim'}</small>${r.ans?`<button data-id="${r.id}">Edit</button>`:''}</div>`).join('')||'<p>Belum ada scan.</p>';}
 $('rw_q').oninput=renderRw;$('rw_list').onclick=e=>{const b=e.target.closest('button[data-id]');if(b)editRec(b.dataset.id);};
 
+const fmtUh=uh=>uh.map(u=>`UH ${u.n} (${u.nilai==null?'kosong':u.nilai+' terisi'})`).join(' · ');
+let cekT;
+function cekUh(){clearTimeout(cekT);$('uhinfo').textContent='';
+  if(!R||!R.kelas||!R.absen||!R.nama||!gs().token)return;
+  cekT=setTimeout(async()=>{const my=R&&R.id,g=gs();
+    try{const r=await api({action:'status',kelas:R.kelas,absen:R.absen,semester:g.sem,guru:g.guru});if(!R||R.id!==my)return;let t;
+      if(r.ambigu||!r.ok)t=r.pesan||'';
+      else{t='Keterangan UH: '+fmtUh(r.uh)+(r.ada?'':' · belum punya baris, akan dibuat baru');
+        if(R.terkirim)t+=' · koreksi hanya mengganti sel yang ditulis KhafaScan.';
+        else if(g.uh=='auto'){const k=r.uh.filter(u=>u.nilai==null);t+=k.length?' → akan masuk ke UH '+k[0].n+'.':' → semua UH terisi, tidak akan ditulis.';}
+        else{const u=r.uh.find(x=>x.n==g.uh);t+=u&&u.nilai!=null?' → UH '+g.uh+' sudah terisi, tidak akan ditimpa.':' → akan masuk ke UH '+g.uh+'.';}}
+      $('uhinfo').textContent=t;}catch(e){}},300);}
 function show(img,pts){
   R=read(img,pts);scanning=false;R.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);R.waktu=new Date().toISOString();R.terkirim=false;
   const o=$('out'),c=o.getContext('2d');o.width=img.w;o.height=img.h;c.drawImage(W,0,0);
@@ -177,22 +188,22 @@ function show(img,pts){
   upsert(R.rec);cnt();
   // langsung kirim; hanya berhenti bila TIDAK mungkin dikirim (siswa/kunci/token belum ada)
   if(!R.block.length&&gs().auto)kirim(true);
-  else{$('res').hidden=false;$('st').textContent=R.block.length?'Belum bisa dikirim, lihat hasil.':'Hasil terbaca.';$('res').scrollIntoView({behavior:'smooth'});}}
+  else{$('res').hidden=false;$('st').textContent=R.block.length?'Belum bisa dikirim, lihat hasil.':'Hasil terbaca.';$('res').scrollIntoView({behavior:'smooth'});cekUh();}}
 async function editRec(id){
   const rec=recs().find(x=>x.id==id);if(!rec||!rec.ans){toast('Data lama ini tidak bisa diedit.');return;}
   scanning=false;cfg=rec.cfg;L=LAYOUT(cfg);const u=db()[rec.ujianId];U={key:u?u.key:rec.key};curId=rec.ujianId;
   R={ans:rec.ans.slice(),amb:rec.ans.map(()=>false),err:[],idAmb:false,idFixed:true,all:[],id:rec.id,waktu:rec.waktu,terkirim:rec.terkirim,editing:true,ujianNama:rec.ujianNama};
   $('r_kls').value=rec.kelas;$('r_abs').value=rec.absen;$('r_kls').readOnly=$('r_abs').readOnly=!!rec.terkirim;   // siswa yang sudah terkirim tidak boleh pindah ke siswa lain
   const o=$('out');o.width=o.height=0;const b=await getImg(id);if(b){try{const bm=await createImageBitmap(b);o.width=bm.width;o.height=bm.height;o.getContext('2d').drawImage(bm,0,0);}catch(e){}}
-  render();$('res').hidden=false;$('st').textContent='Mengedit '+(rec.nama||'scan')+'. Ubah jawaban lalu kirim ulang.';$('res').scrollIntoView({behavior:'smooth'});}
+  render();cekUh();$('res').hidden=false;$('st').textContent='Mengedit '+(rec.nama||'scan')+'. Ubah jawaban lalu kirim ulang.';$('res').scrollIntoView({behavior:'smooth'});}
 function render(){
-  const key=U.key,part={};let tot=0,warn=0,nokey=0,blank=0;$('list').innerHTML='';
-  L.rows.forEach((r,i)=>{const a=R.ans[i],k=key[i]||'',p=score(r,a,k),w=R.amb[i]||a=='*';tot+=p;warn+=w;nokey+=!k;blank+=a=='-';
-    (part[r.t]=part[r.t]||[0,0]);part[r.t][0]+=p;part[r.t][1]++;
+  const key=U.key,part={};let tot=0,mx=0,warn=0,nokey=0,blank=0;$('list').innerHTML='';
+  L.rows.forEach((r,i)=>{const a=R.ans[i],k=key[i]||'',q=poinButir(r,a,k,$('pgk').value),p=q.p,w=R.amb[i]||a=='*';tot+=p;mx+=q.m;warn+=w;nokey+=!k;blank+=a=='-';
+    (part[r.t]=part[r.t]||[0,0]);part[r.t][0]+=p;part[r.t][1]+=q.m;
     const d=document.createElement('div');d.className='q';
     d.innerHTML=`<b>${r.n}</b><small>${r.t}</small>`+[...r.lb].map(l=>`<button class="${a!='-'&&a!='*'&&a.includes(l)?'on ':''}${k.includes(l)?'ok':''}" data-i="${i}" data-l="${l}">${l}</button>`).join('')+(w?'<i>⚠</i> ':'')+(/[*-]/.test(a)?`<i>${a}</i>`:'');
     $('list').append(d);});
-  const pct=+(tot/L.rows.length*100).toFixed(1);Object.assign(R,{pct,warn,nokey,blank});
+  const pct=+(tot/mx*100).toFixed(1);Object.assign(R,{pct,warn,nokey,blank});
   $('skor').textContent='Nilai '+pct;
   $('sum').textContent=Object.entries(part).map(([t,[s,n]])=>`${t} ${+s.toFixed(1)}/${n}`).join(' · ');
   R.kelas=$('r_kls').value.trim().toUpperCase().replace(/\s+/g,'')||null;const n=parseInt($('r_abs').value,10);R.absen=n>0?n:null;
@@ -211,20 +222,20 @@ function render(){
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,l=b.dataset.l;let a=R.ans[i];
   if(L.rows[i].multi){const s=new Set(a=='-'||a=='*'?[]:a);s.has(l)?s.delete(l):s.add(l);a=[...s].sort().join('')||'-';}else a=l;
   R.ans[i]=a;R.amb[i]=false;render();};
-$('r_kls').oninput=$('r_abs').oninput=()=>{if(R){R.idFixed=true;render();}};$('pgk').onchange=()=>R&&render();
+$('r_kls').oninput=$('r_abs').oninput=()=>{if(R){R.idFixed=true;render();cekUh();}};$('pgk').onchange=()=>{localStorage.pgk=$('pgk').value;R&&render();};
 async function kirim(auto){
   const g=gs(),rec=R.rec,edit=!!R.terkirim,baru=!R.editing;
   const p={action:edit?'koreksi':'kirim',ujianId:rec.ujianId,ujianNama:rec.ujianNama,kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:g.uh,semester:g.sem,guru:g.guru,recId:rec.id};
   $('st').textContent='Mengirim ke Agenda…';let r;
   try{r=await api(p);if(edit&&r.status=='tidak_ada'){p.action='kirim';r=await api(p);}}
   catch(e){localStorage.antrian=JSON.stringify([...antrian(),Object.assign({token:g.token},p)]);rec.terkirim=false;upsert(rec);toast('Tidak ada jaringan. Masuk antrian, dikirim otomatis nanti.');return resume();}
-  if(r.status=='tertulis'){rec.terkirim=true;upsert(rec);toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai+(r.baru?' (baris baru dibuat)':''),{ujianId:rec.ujianId,kelas:p.kelas,absen:p.absen});return resume();}
+  if(r.status=='tertulis'){rec.terkirim=true;upsert(rec);toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai+(r.baru?' (baris baru dibuat)':'')+(r.uh?' · '+fmtUh(r.uh):''),{ujianId:rec.ujianId,kelas:p.kelas,absen:p.absen});return resume();}
   if(r.status=='dikoreksi'||r.status=='sama'){rec.terkirim=true;upsert(rec);toast('✓ Dikoreksi: '+r.nama+' · '+r.kolom+' '+(r.sebelumnya!==undefined?r.sebelumnya+' → ':'')+r.nilai);return resume();}
   if(r.status=='duplikat'){
     if(R.editing){R.terkirim=true;rec.terkirim=true;upsert(rec);render();toast('Nilai siswa ini sudah tertulis di sheet ('+r.kolom+' = '+r.nilai+'). Tekan "Kirim ulang (koreksi nilai)" untuk mengubahnya.');return;}
     removeRec(rec.id);toast('Siswa ini sudah punya nilai di ujian ini ('+r.kolom+' = '+r.nilai+'), tidak ditimpa. Untuk mengubah, Edit scan sebelumnya di Riwayat.');return resume();}
   rec.terkirim=!!R.terkirim;upsert(rec);cnt();
-  $('res').hidden=false;$('st').textContent='Tidak terkirim: '+(r.pesan||r.error||r.status);$('why').innerHTML='<b style="color:var(--red)">Tidak terkirim:</b> '+esc(r.pesan||r.error||r.status)+'. Nilai tidak ditulis ke sheet. Scan tersimpan di Riwayat.';$('res').scrollIntoView({behavior:'smooth'});}
+  $('res').hidden=false;$('st').textContent='Tidak terkirim: '+(r.pesan||r.error||r.status);$('why').innerHTML='<b style="color:var(--red)">Tidak terkirim:</b> '+esc(r.pesan||r.error||r.status)+'. Nilai tidak ditulis ke sheet. Scan tersimpan di Riwayat.'+(r.uh?'<br><small>Keterangan UH: '+fmtUh(r.uh)+'</small>':'');$('res').scrollIntoView({behavior:'smooth'});}
 $('send').onclick=()=>kirim(false);
 function resume(){setUj($('uj').value);smax=0;needGap=true;gapN=0;cnt();$('st').textContent='Siap. Angkat lembar tadi, masukkan lembar berikutnya.';}
 $('next').onclick=()=>{upsert(R.rec);resume();};
@@ -263,5 +274,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!stream|
 $('snap').onclick=()=>{const v=$('v');if(v.videoWidth&&scanning)capture(v);};
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await createImageBitmap(f),img=grab(b,b.width,b.height),pts=findMarkers(img);
   if(!pts){$('st').textContent='Marker tidak ditemukan pada gambar ini.';return;}show(img,pts);};
-loadG();fillUj();setUj($('uj').value);buildRM(JSON.parse(localStorage.roster||'[]'));{const o=JSON.parse(localStorage.opsi||'[[],[]]');setOpsi(o[0],o[1]);}cnt();startCam();loadRoster().then(flush);
+$('pgk').value=localStorage.pgk||'poin';loadG();fillUj();setUj($('uj').value);buildRM(JSON.parse(localStorage.roster||'[]'));{const o=JSON.parse(localStorage.opsi||'[[],[]]');setOpsi(o[0],o[1]);}cnt();startCam();loadRoster().then(flush);
 </script></main></body></html>

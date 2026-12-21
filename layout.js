@@ -75,3 +75,18 @@ const sheetSVG = (L, cfg, key) => {
   if (!K) s += `<text x="105" y="272" font-size="2.6" text-anchor="middle" fill="#555">KhafaScan · konfigurasi ${cfg} · cetak skala 100%</text>`;
   return s;
 };
+
+// Penilaian satu baris lembar (dipakai scanner dan analisis). p = poin diperoleh, m = poin maksimum (bobot).
+// mode 'poin' (utama): PGK = tiap jawaban benar +1, tiap jawaban salah -1, minimal 0; maksimum = jumlah kunci.
+// mode 'part': PGK pecahan (benar-salah)/jumlah kunci dengan bobot 1. mode 'full': PGK hanya benar bila semua tepat.
+const poinButir = (row, a, k, mode) => {
+  if (!k) return { p: 0, m: 1 };
+  if (row.multi) {
+    const K = new Set(k), A = new Set(a == '-' || a == '*' ? [] : a); let ok = 0, bad = 0;
+    A.forEach(x => K.has(x) ? ok++ : bad++);
+    if (mode == 'part') return { p: Math.max(0, (ok - bad) / K.size), m: 1 };
+    if (mode == 'full') return { p: ok == K.size && !bad ? 1 : 0, m: 1 };
+    return { p: Math.max(0, ok - bad), m: K.size };
+  }
+  return { p: a == k[0] ? 1 : 0, m: 1 };
+};
