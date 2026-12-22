@@ -18,7 +18,7 @@ body{margin:0;background:#e9e6df;font-family:system-ui,Arial,sans-serif;color:#1
   <label>B-S<input id="bs" type="number" min="0"></label><label>Menjodohkan (butir×pilihan)<input id="jd" type="text" placeholder="3x4 4x5" style="width:130px"></label>
   <label>Pilihan<select id="o"><option>4</option><option>5</option></select></label>
   
-  <button id="del">Hapus</button><button id="exp">Salin kode</button><button id="imp">Tempel kode</button><a href="index.html">Ke scanner</a>
+  <label>Nilai masuk ke<select id="tuj"><option value="">(ikut pengaturan scanner)</option><option value="auto">UH kosong pertama</option><option value="1">UH 1</option><option value="2">UH 2</option><option value="3">UH 3</option><option value="4">UH 4</option><option value="5">UH 5</option><option value="PTS">PTS</option><option value="ASAS">ASAS</option><option value="ASAT">ASAT</option></select></label><button id="del">Hapus</button><button id="exp">Salin kode</button><button id="imp">Tempel kode</button><a href="index.html">Ke scanner</a>
   <div id="warn"></div>
 </div>
 <svg id="sheet" viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg" font-family="Arial,Helvetica,sans-serif"></svg>
@@ -30,7 +30,7 @@ let id,U,L;
 const save=()=>{const d=db();d[id]=U;put(d);};
 function mk(nama,cfg,key){const d=db(),i=Date.now().toString(36);d[i]={nama,cfg,key:key||[]};put(d);return i;}
 function load(i){const d=db();if(!d[i])i=mk('Ujian '+(Object.keys(d).length+1),new URLSearchParams(location.search).get('c')||CFG0);
-  id=i;localStorage.aktif=i;U=db()[i];const a=U.cfg.split(','),old=a.length>=6;$('pg').value=a[0];$('pgk').value=a[1];$('bs').value=a[2];$('o').value=old?a[4]:a[3];$('jd').value=old?'':jdNorm(a[4]||'').replace(/\+/g,' ');$('nama').value=U.nama;list();draw();}
+  id=i;localStorage.aktif=i;U=db()[i];const a=U.cfg.split(','),old=a.length>=6;$('pg').value=a[0];$('pgk').value=a[1];$('bs').value=a[2];$('o').value=old?a[4]:a[3];$('jd').value=old?'':jdNorm(a[4]||'').replace(/\+/g,' ');$('nama').value=U.nama;$('tuj').value=U.tujuan||'';list();draw();}
 function list(){$('sel').innerHTML=Object.entries(db()).map(([k,u])=>`<option value="${k}">${u.nama}</option>`).join('');$('sel').value=id;}
 function draw(){L=LAYOUT(U.cfg);U.key=L.rows.map((r,i)=>[...(U.key[i]||'')].filter(l=>r.lb.includes(l)).join(''));
   const n=U.key.filter(k=>!k).length;
@@ -42,6 +42,7 @@ $('sheet').onclick=e=>{const t=e.target.closest('[data-i]');if(!t)return;const i
 F.forEach(f=>$(f).onchange=()=>{const c=[+$('pg').value||0,+$('pgk').value||0,+$('bs').value||0,$('o').value,jdNorm($('jd').value)].join(',');
   if(c==U.cfg)return;if(U.key.some(Boolean)&&!confirm('Mengubah konfigurasi akan mengosongkan kunci ujian ini. Lanjut?')){load(id);return;}
   U.cfg=c;U.key=[];draw();});
+$('tuj').onchange=()=>{U.tujuan=$('tuj').value;save();$('warn').textContent='Tujuan nilai tersimpan: '+($('tuj').selectedOptions[0].textContent)+'.';};
 $('nama').oninput=()=>{U.nama=$('nama').value;save();list();};
 $('sel').onchange=()=>load($('sel').value);
 $('new').onclick=()=>load(mk('Ujian '+(Object.keys(db()).length+1),U.cfg));
