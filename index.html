@@ -149,10 +149,21 @@ const info=t=>$('g_info').textContent=t;
 const tuj=()=>{const u=db()[curId];return (u&&u.tujuan)||gs().uh;};   // tujuan nilai: milik ujian, atau bawaan scanner
 const tujNama=t=>t=='auto'?'UH kosong pertama':/^\d+$/.test(t)?'UH '+t:t;
 const showTuj=()=>{const e=$('tujinfo');if(e)e.textContent='→ nilai masuk ke: '+tujNama(tuj());};
-function fillSel(id,list,cur,ph){const e=$(id),A=[...list];if(cur&&!A.includes(cur))A.push(cur);e.innerHTML=`<option value="">${ph}</option>`+A.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');e.value=cur||'';}
-function setOpsi(g,sm){localStorage.opsi=JSON.stringify([g,sm]);let c=gs();
-  if(!c.guru&&g.length===1){localStorage.gas=JSON.stringify(Object.assign(c,{guru:g[0]}));c=gs();}   // satu-satunya guru langsung terpilih
-  fillSel('g_guru',g,c.guru,'(pilih guru)');fillSel('g_sem',sm.length?sm:['Semester 1','Semester 2'],c.sem,'(pilih semester)');}
+// Isi pilihan dari daftar Agenda. Nilai tersimpan dicocokkan dengan daftar (abaikan huruf besar/kecil dan spasi);
+// bila daftar ada tetapi nilai tersimpan tidak ada di dalamnya, pilihan dikosongkan agar dipilih ulang (bukan dipakai diam-diam).
+function fillSel(id,list,cur,ph){const e=$(id);let A=[...list];
+  if(cur){const hit=A.find(x=>norm(x)===norm(cur));if(hit)cur=hit;else if(!A.length)A=[cur];else cur='';}
+  e.innerHTML=`<option value="">${ph}</option>`+A.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');e.value=cur||'';return cur||'';}
+// Semester: nilai yang sudah ada di sheet DITAMBAH Semester 1 dan 2 (semester baru belum punya baris di sheet),
+// selama penamaan di sheet berbentuk "Semester N". Penamaan lain di sheet dipakai apa adanya.
+function semUnion(sm){const m=new Map(),pola=/^SEMESTER\s*\d+$/i;
+  sm.filter(Boolean).forEach(x=>m.set(norm(x),x));
+  if([...m.values()].every(x=>pola.test(String(x).trim())))['Semester 1','Semester 2'].forEach(x=>{if(!m.has(norm(x)))m.set(norm(x),x);});
+  return [...m.values()].sort((a,b)=>String(a).localeCompare(String(b),'id',{numeric:true}));}
+function setOpsi(g,sm){localStorage.opsi=JSON.stringify([g,sm]);const c=gs();
+  if(!c.guru&&g.length===1)c.guru=g[0];   // satu-satunya guru langsung terpilih
+  const gu=fillSel('g_guru',g,c.guru,'(pilih guru)'),se=fillSel('g_sem',semUnion(sm),c.sem,'(pilih semester)');
+  localStorage.gas=JSON.stringify(Object.assign(c,{guru:gu,sem:se}));}
 function buildRM(list){RM={};list.forEach(s=>RM[s.kelas+'|'+s.no]=s);}
 // Diagnosis bila alamat Apps Script tidak bisa dibaca dari browser
 async function diagnosa(url){
