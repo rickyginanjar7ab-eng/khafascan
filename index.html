@@ -31,15 +31,16 @@ details{border:1px solid var(--line);border-radius:3px;padding:6px 10px;margin:8
 <h1>KhafaScan</h1>
 <p class="sub">Kamera siaga terus. Lembar masuk bingkai, terbaca, nama siswa muncul, nilai terkirim. <a href="lembar.html" style="color:var(--red)">Buat lembar</a> · <a href="analisis.html" style="color:var(--red)">Analisis soal</a></p>
 <div class="row">
-  <label style="flex:1;min-width:200px">Ujian / kunci<select id="uj"></select></label><a href="kunci.html" style="color:var(--red);align-self:center">Atur kunci</a>
+  <label style="flex:1;min-width:200px">Ujian / kunci<select id="uj"></select></label><a href="kunci.html" style="color:var(--red);align-self:center">Atur kunci</a><small id="tujinfo" style="align-self:center;font-weight:600"></small>
   <label>Nilai PGK<select id="pgk"><option value="poin">poin: benar +1, salah −1, min 0</option><option value="part">sebagian (pecahan)</option><option value="full">semua benar</option></select></label>
   <label>Kepekaan <input id="sens" type="range" min="8" max="60" value="20"></label>
 </div>
 <details id="gasbox"><summary>Sambungan Agenda Guru (Apps Script)</summary>
   <div class="row"><label style="flex:1;min-width:240px">URL Apps Script<input id="g_url"></label><label>Token<input id="g_tok" type="password" style="width:150px" autocomplete="off"></label></div>
-  <div class="row"><label>Semester<select id="g_sem" style="min-width:120px"></select></label><label>Guru (dari Agenda)<select id="g_guru" style="min-width:210px"></select></label>
-    <label>Masuk ke<select id="g_uh"><option value="auto">UH kosong pertama</option><option value="1">UH 1</option><option value="2">UH 2</option><option value="3">UH 3</option><option value="4">UH 4</option><option value="5">UH 5</option></select></label>
+  <div class="row"><label>Semester<select id="g_sem" style="min-width:120px"></select></label><label>Guru (dari Agenda)<select id="g_guru" style="min-width:210px"></select></label><label id="g_mapw">Mapel (dari Agenda)<select id="g_map" style="min-width:170px"></select></label>
+    <label>Masuk ke (bawaan)<select id="g_uh"><option value="auto">UH kosong pertama</option><option value="1">UH 1</option><option value="2">UH 2</option><option value="3">UH 3</option><option value="4">UH 4</option><option value="5">UH 5</option><option value="PTS">PTS</option><option value="ASAS">ASAS</option><option value="ASAT">ASAT</option></select></label>
     <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="g_auto">Kirim otomatis setelah scan</label>
+    <label style="flex-direction:row;gap:6px;align-items:center" title="Baris lama sebelum kolom Mapel ada: nilai dimasukkan ke baris itu dan kolom Mapel-nya diisi (hanya bila kosong)"><input type="checkbox" id="g_lama">Pakai baris lama yang Mapel-nya kosong</label>
     <button id="g_test">Uji koneksi &amp; muat siswa</button></div>
   <small id="g_info"></small></details>
 <div class="row"><button class="p" id="go" hidden>Aktifkan kamera</button><button id="snap">Pindai sekarang</button>
@@ -106,7 +107,7 @@ let cfg=CFG0,U={key:[]},L,R=null,curId='',stream,live,scanning=true,busy=false,s
 const db=()=>JSON.parse(localStorage.ujian||'{}');
 function fillUj(){const d=db();$('uj').innerHTML=Object.entries(d).map(([k,u])=>`<option value="${k}">${u.nama}</option>`).join('')||'<option value="">(belum ada kunci)</option>';
   $('uj').value=localStorage.aktif||'';if($('uj').selectedIndex<0)$('uj').selectedIndex=0;}
-function setUj(id){const u=db()[id];U={key:u?u.key:[]};curId=u?id:'';cfg=u?u.cfg:(new URLSearchParams(location.search).get('c')||CFG0);L=LAYOUT(cfg);if(u)localStorage.aktif=id;R=null;$('res').hidden=true;scanning=true;}
+function setUj(id){const u=db()[id];U={key:u?u.key:[]};curId=u?id:'';showTuj();cfg=u?u.cfg:(new URLSearchParams(location.search).get('c')||CFG0);L=LAYOUT(cfg);if(u)localStorage.aktif=id;R=null;$('res').hidden=true;scanning=true;}
 $('uj').onchange=()=>setUj($('uj').value);
 function read(img,pts){
   const h=homog(SHEET,pts.map(p=>[p.x,p.y]));
@@ -130,12 +131,25 @@ function read(img,pts){
   return{ans,amb,all,P,err,absenRead:absen,kelasRead:kelas,idAmb:[...L.abs,...L.kls].some(b=>b.amb)};}
 // ===== Sambungan Apps Script =====
 const GAS0='https://script.google.com/macros/s/AKfycby28_pIRyDuWY_BZ-wGOrq9WuDfbR8wuwb2v7Fe2K5ibA05U2ro3AmHTGfakb1eoZ52Pg/exec';
-const gs=()=>Object.assign({url:GAS0,token:'',sem:'Semester 1',guru:'',uh:'auto',auto:true},JSON.parse(localStorage.gas||'{}'));
-function loadG(){const g=gs();$('g_url').value=g.url;$('g_tok').value=g.token;$('g_sem').value=g.sem;$('g_guru').value=g.guru;$('g_uh').value=g.uh;$('g_auto').checked=g.auto;}
-function saveG(){localStorage.gas=JSON.stringify({url:$('g_url').value.trim(),token:$('g_tok').value.trim(),sem:$('g_sem').value.trim(),guru:$('g_guru').value.trim(),uh:$('g_uh').value,auto:$('g_auto').checked});R&&render();}
-['g_url','g_tok','g_sem','g_guru','g_uh','g_auto'].forEach(i=>$(i).onchange=saveG);
+const gs=()=>Object.assign({url:GAS0,token:'',sem:'Semester 1',guru:'',uh:'auto',auto:true,map:'',lama:true},JSON.parse(localStorage.gas||'{}'));
+function loadG(){const g=gs();$('g_url').value=g.url;$('g_tok').value=g.token;$('g_sem').value=g.sem;$('g_guru').value=g.guru;$('g_uh').value=g.uh;$('g_auto').checked=g.auto;$('g_lama').checked=g.lama;}
+function saveG(){localStorage.gas=JSON.stringify({url:$('g_url').value.trim(),token:$('g_tok').value.trim(),sem:$('g_sem').value.trim(),guru:$('g_guru').value.trim(),uh:$('g_uh').value,auto:$('g_auto').checked,map:$('g_map').value,lama:$('g_lama').checked});showTuj();R&&render();}
+['g_url','g_tok','g_sem','g_guru','g_map','g_uh','g_auto','g_lama'].forEach(i=>$(i).onchange=saveG);
+// Mapel: pilihan diambil dari sheet; menyesuaikan guru yang dipilih
+const norm=x=>String(x||'').trim().toUpperCase().replace(/\s+/g,' ');
+const samaGuru=(a,b)=>{a=norm(a);b=norm(b);return !!a&&!!b&&(a.includes(b)||b.includes(a));};
+function fillMapel(){const D=JSON.parse(localStorage.mapelData||'{"m":[],"pg":{}}'),c=gs(),w=$('g_mapw');w.hidden=!localStorage.kolomMapel;
+  const k=Object.keys(D.pg).find(x=>samaGuru(x,c.guru));let list=k&&D.pg[k].length?D.pg[k]:D.m,cur=c.map;
+  if(cur&&!list.includes(cur))cur='';
+  if(!cur&&list.length===1)cur=list[0];   // satu-satunya mapel langsung terpilih
+  if(cur!==c.map)localStorage.gas=JSON.stringify(Object.assign(c,{map:cur}));
+  const e=$('g_map');e.innerHTML='<option value="">(pilih mapel)</option>'+list.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');e.value=cur;}
+$('g_guru').addEventListener('change',fillMapel);
 async function api(p){const g=gs(),q=new URLSearchParams({app:'khafascan',p:JSON.stringify(Object.assign({token:g.token},p)),_:Date.now()});const r=await fetch(g.url+'?'+q,{redirect:'follow'});return r.json();}
 const info=t=>$('g_info').textContent=t;
+const tuj=()=>{const u=db()[curId];return (u&&u.tujuan)||gs().uh;};   // tujuan nilai: milik ujian, atau bawaan scanner
+const tujNama=t=>t=='auto'?'UH kosong pertama':/^\d+$/.test(t)?'UH '+t:t;
+const showTuj=()=>{const e=$('tujinfo');if(e)e.textContent='→ nilai masuk ke: '+tujNama(tuj());};
 function fillSel(id,list,cur,ph){const e=$(id),A=[...list];if(cur&&!A.includes(cur))A.push(cur);e.innerHTML=`<option value="">${ph}</option>`+A.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');e.value=cur||'';}
 function setOpsi(g,sm){localStorage.opsi=JSON.stringify([g,sm]);let c=gs();
   if(!c.guru&&g.length===1){localStorage.gas=JSON.stringify(Object.assign(c,{guru:g[0]}));c=gs();}   // satu-satunya guru langsung terpilih
@@ -143,7 +157,7 @@ function setOpsi(g,sm){localStorage.opsi=JSON.stringify([g,sm]);let c=gs();
 function buildRM(list){RM={};list.forEach(s=>RM[s.kelas+'|'+s.no]=s);}
 async function loadRoster(){const g=gs();
   if(!g.token){buildRM(JSON.parse(localStorage.roster||'[]'));info('Isi token dulu.');return;}
-  try{const r=await api({action:'roster'});if(!r.ok)throw new Error(r.error||'gagal');localStorage.roster=JSON.stringify(r.siswa);buildRM(r.siswa);setOpsi(r.gurus||[],r.semesters||[]);info('Tersambung. '+r.siswa.length+' siswa dan '+(r.gurus||[]).length+' guru dimuat dari Agenda.'+(g.guru?'':' Pilih Guru agar siswa yang belum punya baris bisa dibuatkan baris baru.'));}
+  try{const r=await api({action:'roster'});if(!r.ok)throw new Error(r.error||'gagal');localStorage.roster=JSON.stringify(r.siswa);buildRM(r.siswa);localStorage.kolomMapel=r.kolomMapel?'1':'';localStorage.mapelData=JSON.stringify({m:r.mapel||[],pg:r.mapelPerGuru||{}});setOpsi(r.gurus||[],r.semesters||[]);fillMapel();info('Tersambung. '+r.siswa.length+' siswa dan '+(r.gurus||[]).length+' guru dimuat dari Agenda.'+(r.kolomMapel?(r.sumberMapel?' Mapel dari: '+r.sumberMapel+'.':' Kolom Mapel ada, tetapi daftar mapel belum ditemukan di sheet Guru/Jadwal/Mapel.'):'')+(g.guru?'':' Pilih Guru agar siswa yang belum punya baris bisa dibuatkan baris baru.'));}
   catch(e){buildRM(JSON.parse(localStorage.roster||'[]'));info('Tidak tersambung ('+e.message+'). Memakai daftar tersimpan: '+Object.keys(RM).length+' siswa.');}}
 $('g_test').onclick=()=>{saveG();loadRoster();};
 // antrian jika offline
@@ -166,17 +180,17 @@ function renderRw(){const q=($('rw_q').value||'').toLowerCase(),a=recs().slice()
   $('rw_list').innerHTML=a.map(r=>`<div class="q"><b style="width:4.2em">${esc(r.kelas)}-${esc(r.absen)}</b><span style="flex:1;min-width:150px">${esc(r.nama)||'(tanpa nama)'} <small style="width:auto">${esc(r.ujianNama)}</small></span><b style="width:3em">${esc(r.nilai)}</b><small style="width:auto">${r.terkirim?'✓ terkirim':'belum terkirim'}</small>${r.ans?`<button data-id="${r.id}">Edit</button>`:''}</div>`).join('')||'<p>Belum ada scan.</p>';}
 $('rw_q').oninput=renderRw;$('rw_list').onclick=e=>{const b=e.target.closest('button[data-id]');if(b)editRec(b.dataset.id);};
 
-const fmtUh=uh=>uh.map(u=>`UH ${u.n} (${u.nilai==null?'kosong':u.nilai+' terisi'})`).join(' · ');
+const fmtUh=uh=>uh.map(u=>`${u.nama||'UH '+u.n} (${u.nilai==null?'kosong':u.nilai+' terisi'})`).join(' · ');
 let cekT;
 function cekUh(){clearTimeout(cekT);$('uhinfo').textContent='';
   if(!R||!R.kelas||!R.absen||!R.nama||!gs().token)return;
   cekT=setTimeout(async()=>{const my=R&&R.id,g=gs();
-    try{const r=await api({action:'status',kelas:R.kelas,absen:R.absen,semester:g.sem,guru:g.guru});if(!R||R.id!==my)return;let t;
+    try{const r=await api({action:'status',kelas:R.kelas,absen:R.absen,semester:g.sem,guru:g.guru,mapel:g.map,mapelLama:g.lama});if(!R||R.id!==my)return;let t;
       if(r.ambigu||!r.ok)t=r.pesan||'';
-      else{t='Keterangan UH: '+fmtUh(r.uh)+(r.ada?'':' · belum punya baris, akan dibuat baru');
+      else{t='Keterangan UH: '+fmtUh(r.uh)+(r.ada?'':' · belum punya baris, akan dibuat baru')+(r.lama?' · memakai baris lama tanpa Mapel (kolom Mapel diisi "'+g.map+'" hanya bila kosong)':'')+(r.lamaDitolak?' · guru ini mengajar lebih dari satu mapel: baris lama tanpa Mapel tidak dipakai, dibuatkan baris baru (isi kolom Mapel pada baris lama agar ikut terbaca)':'');
         if(R.terkirim)t+=' · koreksi hanya mengganti sel yang ditulis KhafaScan.';
-        else if(g.uh=='auto'){const k=r.uh.filter(u=>u.nilai==null);t+=k.length?' → akan masuk ke UH '+k[0].n+'.':' → semua UH terisi, tidak akan ditulis.';}
-        else{const u=r.uh.find(x=>x.n==g.uh);t+=u&&u.nilai!=null?' → UH '+g.uh+' sudah terisi, tidak akan ditimpa.':' → akan masuk ke UH '+g.uh+'.';}}
+        else if(tuj()=='auto'){const k=r.uh.filter(u=>u.nilai==null&&/^UH/.test(u.nama||'UH'));t+=k.length?' → akan masuk ke '+(k[0].nama||'UH '+k[0].n)+'.':' → semua UH terisi, tidak akan ditulis.';}
+        else{const lb=tujNama(tuj()),u=r.uh.find(x=>(x.nama||'UH '+x.n)==lb);t+=u&&u.nilai!=null?' → '+lb+' sudah terisi, tidak akan ditimpa.':' → akan masuk ke '+lb+'.';}}
       $('uhinfo').textContent=t;}catch(e){}},300);}
 function show(img,pts){
   R=read(img,pts);scanning=false;R.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);R.waktu=new Date().toISOString();R.terkirim=false;
@@ -213,7 +227,7 @@ function render(){
   const hard=[],soft=[],g=gs();
   if(!R.idFixed)hard.push(...R.err);
   if(!R.kelas||!R.absen){if(!hard.length)hard.push('Kelas/no. absen belum lengkap');}else if(!R.nama)hard.push('Siswa tidak ada di daftar siswa');
-  if(nokey)hard.push('Kunci belum lengkap ('+nokey+' baris)');if(!g.token)hard.push('Token Apps Script belum diisi');
+  if(nokey)hard.push('Kunci belum lengkap ('+nokey+' baris)');if(!g.token)hard.push('Token Apps Script belum diisi');if(localStorage.kolomMapel&&!g.map)hard.push('Pilih Mapel di pengaturan');
   if(R.idAmb&&!R.idFixed)soft.push('kelas/no. absen ragu-ragu');if(warn)soft.push(warn+' baris ragu-ragu atau terisi ganda');if(blank>L.rows.length*.4)soft.push('banyak jawaban kosong ('+blank+')');
   R.block=[...new Set(hard)];
   $('why').innerHTML=(R.block.length?'<b style="color:var(--red)">Belum bisa dikirim:</b> '+R.block.join(' · '):'<b style="color:var(--ok)">Siap dikirim.</b>')+(soft.length?'<br><small>Catatan (tidak menahan pengiriman): '+soft.join(' · ')+'. Jika ada salah baca, edit jawaban di Riwayat lalu kirim ulang.</small>':'');
@@ -225,11 +239,11 @@ $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b
 $('r_kls').oninput=$('r_abs').oninput=()=>{if(R){R.idFixed=true;render();cekUh();}};$('pgk').onchange=()=>{localStorage.pgk=$('pgk').value;R&&render();};
 async function kirim(auto){
   const g=gs(),rec=R.rec,edit=!!R.terkirim,baru=!R.editing;
-  const p={action:edit?'koreksi':'kirim',ujianId:rec.ujianId,ujianNama:rec.ujianNama,kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:g.uh,semester:g.sem,guru:g.guru,recId:rec.id};
+  const p={action:edit?'koreksi':'kirim',ujianId:rec.ujianId,ujianNama:rec.ujianNama,kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:tuj(),semester:g.sem,guru:g.guru,mapel:g.map,mapelLama:g.lama,recId:rec.id};
   $('st').textContent='Mengirim ke Agenda…';let r;
   try{r=await api(p);if(edit&&r.status=='tidak_ada'){p.action='kirim';r=await api(p);}}
   catch(e){localStorage.antrian=JSON.stringify([...antrian(),Object.assign({token:g.token},p)]);rec.terkirim=false;upsert(rec);toast('Tidak ada jaringan. Masuk antrian, dikirim otomatis nanti.');return resume();}
-  if(r.status=='tertulis'){rec.terkirim=true;upsert(rec);toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai+(r.baru?' (baris baru dibuat)':'')+(r.uh?' · '+fmtUh(r.uh):''),{ujianId:rec.ujianId,kelas:p.kelas,absen:p.absen});return resume();}
+  if(r.status=='tertulis'){rec.terkirim=true;upsert(rec);toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai+(r.baru?' (baris baru dibuat)':'')+(r.mapelDiisi?' · Mapel diisi: '+r.mapelDiisi:'')+(r.uh?' · '+fmtUh(r.uh):''),{ujianId:rec.ujianId,kelas:p.kelas,absen:p.absen});return resume();}
   if(r.status=='dikoreksi'||r.status=='sama'){rec.terkirim=true;upsert(rec);toast('✓ Dikoreksi: '+r.nama+' · '+r.kolom+' '+(r.sebelumnya!==undefined?r.sebelumnya+' → ':'')+r.nilai);return resume();}
   if(r.status=='duplikat'){
     if(R.editing){R.terkirim=true;rec.terkirim=true;upsert(rec);render();toast('Nilai siswa ini sudah tertulis di sheet ('+r.kolom+' = '+r.nilai+'). Tekan "Kirim ulang (koreksi nilai)" untuk mengubahnya.');return;}
@@ -274,5 +288,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!stream|
 $('snap').onclick=()=>{const v=$('v');if(v.videoWidth&&scanning)capture(v);};
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await createImageBitmap(f),img=grab(b,b.width,b.height),pts=findMarkers(img);
   if(!pts){$('st').textContent='Marker tidak ditemukan pada gambar ini.';return;}show(img,pts);};
-$('pgk').value=localStorage.pgk||'poin';loadG();fillUj();setUj($('uj').value);buildRM(JSON.parse(localStorage.roster||'[]'));{const o=JSON.parse(localStorage.opsi||'[[],[]]');setOpsi(o[0],o[1]);}cnt();startCam();loadRoster().then(flush);
+$('pgk').value=localStorage.pgk||'poin';loadG();fillUj();setUj($('uj').value);buildRM(JSON.parse(localStorage.roster||'[]'));{const o=JSON.parse(localStorage.opsi||'[[],[]]');setOpsi(o[0],o[1]);fillMapel();}cnt();startCam();loadRoster().then(flush);
 </script></main></body></html>
