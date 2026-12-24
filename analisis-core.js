@@ -32,7 +32,7 @@ function ambilScan(ujian, recs, jn) {
 }
 function daftarJenjang(ujian, recs) {
   const s = new Set(ambilScan(ujian, recs, 'Semua').map(r => jenjangDari(r.kelas)).filter(Boolean));
-  const urut = ['VII', 'VIII', 'IX'];
+  const urut = ['VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
   return ['Semua', ...[...s].sort((a, b) => (urut.indexOf(a) < 0 ? 9 : urut.indexOf(a)) - (urut.indexOf(b) < 0 ? 9 : urut.indexOf(b)) || a.localeCompare(b))];
 }
 

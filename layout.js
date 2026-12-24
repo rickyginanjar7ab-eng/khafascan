@@ -3,15 +3,18 @@
 // Butir dan pilihan menjodohkan dibatasi 3-5. Jangan ubah setelah lembar dicetak.
 const CFG0 = '10,5,6,5,3x4+3x4';
 const jdNorm = t => (String(t).match(/\d+\s*[x×*]\s*\d+/gi) || []).map(g => { const [i, p] = g.split(/[x×*]/i).map(Number); return Math.min(5, Math.max(3, i)) + 'x' + Math.min(5, Math.max(3, p)); }).join('+');
+// Akhiran ";jenjang;jumlahKelas" hanya ditulis bila bukan bawaan (SMP, 4 kelas), agar lembar lama tetap cocok.
+const buatCfg = (main, jg, nk) => main + (jg === 'SMA' || +nk !== 4 ? ';' + jg + ';' + nk : '');
 const parseCfg = s => {
-  const a = (s || CFG0).split(',');
+  const [main, j, n] = (s || CFG0).split(';');
+  const a = main.split(','), jg = j === 'SMA' ? 'SMA' : 'SMP', nk = Math.min(8, Math.max(1, +n || 4));
   const old = a.length >= 6;   // format lama (kotak huruf): menjodohkan diabaikan
   const [pg, pgk, bs] = a.slice(0, 3).map(Number), o = +(old ? a[4] : a[3]) || 5;
   const jd = old ? [] : jdNorm(a[4] || '').split('+').filter(Boolean).map(g => { const [items, opts] = g.split('x').map(Number); return { items, opts }; });
-  return { pg, pgk, bs, o, jd };
+  return { pg, pgk, bs, o, jd, main, jg, nk };
 };
 const TT = { PG: 'PG (pilih satu jawaban)', PGK: 'PGK (pilih jawaban lebih dari satu)', BS: 'BENAR / SALAH' };
-const KLS_N = 4, Y0 = 106, SL = 20;   // huruf kelas A..D, soal mulai y=106mm, 20 slot per kolom
+const Y0 = 106, SL = 20;   // huruf kelas A..D, soal mulai y=106mm, 20 slot per kolom
 const LAYOUT = cfg => {
   const C = parseCfg(cfg);
   const L = { C, r: 2.5, abs: [], kls: [], q: [], rows: [], heads: [], want: C.pg + C.pgk + C.bs + C.jd.reduce((s, g) => s + g.items, 0),
@@ -19,8 +22,8 @@ const LAYOUT = cfg => {
   // No. absen: 2 baris (r=0 puluhan, r=1 satuan) x 10 digit (urutan 1 2 3 4 5 6 7 8 9 0)
   for (let r = 0; r < 2; r++) for (let k = 0; k < 10; k++) L.abs.push({ r, k, d: (k + 1) % 10, x: 38 + k * 8, y: 69 + r * 8 });
   // Kelas: angka romawi lewat 5 bulatan V I I I X (VII = V+I+I, VIII = V+I+I+I, IX = I+X), lalu 1 huruf kelas
-  ['V', 'I', 'I', 'I', 'X'].forEach((sym, k) => L.kls.push({ g: 'R', k, sym, x: 124 + k * 8, y: 43 }));
-  for (let k = 0; k < KLS_N; k++) L.kls.push({ g: 'L', k, ch: 'ABCDEFGH'[k], x: 170 + k * 8, y: 43 });
+  (C.jg === 'SMA' ? ['X', 'I', 'I'] : ['V', 'I', 'I', 'I', 'X']).forEach((sym, k) => L.kls.push({ g: 'R', k, sym, x: 124 + k * 8, y: 43 }));
+  for (let k = 0; k < C.nk; k++) L.kls.push({ g: 'L', k, ch: 'ABCDEFGH'[k], x: 170 + (k % 4) * 8, y: 43 + Math.floor(k / 4) * 12 });
   const L5 = 'ABCDE'.slice(0, C.o), PX = 7.5; let col = 0, slot = 0, num = 0;
   const addRow = (t, lb, multi, n, g) => { const ox = 25 + col * 55, y = Y0 + slot * 8, i = L.rows.length;
     L.rows.push({ i, t, lb, multi, n, ox, y, g }); [...lb].forEach((_, k) => L.q.push({ i, k, x: ox + 10 + k * PX, y: y + 4 })); slot++; };
@@ -61,7 +64,7 @@ const sheetSVG = (L, cfg, key) => {
   for (let k = 0; k < 10; k++) s += T(38 + k * 8, 64.3, (k + 1) % 10, 'text-anchor="middle"', 3.2);
   s += T(34, 70.3, 'Puluhan', 'text-anchor="end"', 2.6) + T(34, 78.3, 'Satuan', 'text-anchor="end"', 2.6);
   L.abs.forEach(b => s += bub(b));
-  ['Cara mengisi', 'Pakai pensil 2B atau pulpen hitam.', 'Hitamkan bulatan penuh, jangan dicoret.', 'Hapus bersih jika salah.', 'Kelas: VII = V+I+I, VIII = V+I+I+I, IX = I+X.',
+  ['Cara mengisi', 'Pakai pensil 2B atau pulpen hitam.', 'Hitamkan bulatan penuh, jangan dicoret.', 'Hapus bersih jika salah.', L.C.jg === 'SMA' ? 'Kelas: X = X, XI = X+I, XII = X+I+I.' : 'Kelas: VII = V+I+I, VIII = V+I+I+I, IX = I+X.',
     'PGK: hitamkan SEMUA jawaban benar.', 'B/S: B = Benar, S = Salah.', 'Menjodohkan: hitamkan huruf pasangan.']
     .forEach((t, i) => s += T(118, 58 + i * 5, t, i ? '' : 'font-weight="700"', i ? 2.8 : 3.6));
   s += `<circle cx="121" cy="100" r="2.5" fill="#000"/>` + T(126, 101.2, 'Benar') + `<circle cx="152" cy="100" r="2.5" fill="#fff" stroke="#000" stroke-width=".35"/><path d="M150.6 100l1 1.2 2-2.6" stroke="#000" stroke-width=".4" fill="none"/>` + T(157, 101.2, 'Salah');

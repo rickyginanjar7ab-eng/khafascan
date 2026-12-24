@@ -13,6 +13,8 @@ body{margin:0;background:#e9e6df;font-family:system-ui,Arial,sans-serif;color:#1
 @media print{.bar{display:none}body{background:#fff}#sheet{margin:0;width:210mm;height:297mm;box-shadow:none}}
 </style></head><body>
 <div class="bar">
+  <label>Jenjang<select id="jg"><option value="SMP">SMP/MTs</option><option value="SMA">SMA/MA</option></select></label>
+  <label>Jumlah kelas<select id="nk"><option value="1">1 (A)</option><option value="2">2 (A–B)</option><option value="3">3 (A–C)</option><option value="4" selected>4 (A–D)</option><option value="5">5 (A–E)</option><option value="6">6 (A–F)</option><option value="7">7 (A–G)</option><option value="8">8 (A–H)</option></select></label>
   <label>PG<input id="pg" type="number" min="0" value="10"></label>
   <label>PG kompleks<input id="pgk" type="number" min="0" value="5"></label>
   <label>Benar-Salah (pernyataan)<input id="bs" type="number" min="0" value="6"></label>
@@ -27,7 +29,7 @@ body{margin:0;background:#e9e6df;font-family:system-ui,Arial,sans-serif;color:#1
 <script>
 const $=i=>document.getElementById(i);
 function draw(){
-  const cfg=[+$('pg').value||0,+$('pgk').value||0,+$('bs').value||0,$('o').value,jdNorm($('jd').value)].join(','),L=LAYOUT(cfg);
+  const cfg=buatCfg([+$('pg').value||0,+$('pgk').value||0,+$('bs').value||0,$('o').value,jdNorm($('jd').value)].join(','),$('jg').value,$('nk').value),L=LAYOUT(cfg);
   $('lk').href='kunci.html?c='+cfg;
   $('warn').textContent=L.rows.length<L.want?`Hanya muat ${L.rows.length} dari ${L.want} baris. Kurangi jumlah soal.`:`Konfigurasi: ${cfg} (${L.rows.length} baris)`;
   $('sheet').innerHTML=sheetSVG(L,cfg);

@@ -154,8 +154,8 @@ function read(img,pts){
   const one=a=>a.length==1?a[0]:a.length?'*':'_',err=[];
   const t=one(L.abs.filter(b=>b.r==0&&b.f).map(b=>b.d)),o=one(L.abs.filter(b=>b.r==1&&b.f).map(b=>b.d));
   let absen=null;if(t==='*'||o==='*')err.push('No. absen terisi ganda');else if(o==='_')err.push('No. absen belum diisi');else absen=(t==='_'?0:t)*10+o;
-  const rb=L.kls.filter(b=>b.g=='R'&&b.f),V=rb.some(b=>b.k==0),X=rb.some(b=>b.k==4),I=rb.filter(b=>b.k>0&&b.k<4).length;
-  const rom=V&&!X?'V'+'I'.repeat(I):!V&&X&&I==0?'X':!V&&X&&I==1?'IX':null,lt=L.kls.filter(b=>b.g=='L'&&b.f).map(b=>b.ch);
+  const rb=L.kls.filter(b=>b.g=='R'&&b.f),V=rb.some(b=>b.sym=='V'),X=rb.some(b=>b.sym=='X'),I=rb.filter(b=>b.sym=='I').length;
+  const rom=L.C.jg=='SMA'?(X?'X'+'I'.repeat(I):null):V&&!X?'V'+'I'.repeat(I):!V&&X&&I==0?'X':!V&&X&&I==1?'IX':null,lt=L.kls.filter(b=>b.g=='L'&&b.f).map(b=>b.ch);
   let kelas=null;if(!rom)err.push('Angka kelas tidak terbaca');else if(lt.length!=1)err.push('Huruf kelas tidak terbaca');else kelas=rom+'-'+lt[0];
   return{ans,amb,all,P,err,absenRead:absen,kelasRead:kelas,idAmb:[...L.abs,...L.kls].some(b=>b.amb)};}
 // ===== Sambungan Apps Script =====
