@@ -193,7 +193,7 @@ function fillMapel(){const D=JSON.parse(localStorage.mapelData||'{"m":[],"pg":{}
   if(cur!==c.map)localStorage.gas=JSON.stringify(Object.assign(c,{map:cur}));
   const e=$('g_map');e.innerHTML='<option value="">(pilih mapel)</option>'+list.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');e.value=cur;}
 $('g_guru').addEventListener('change',fillMapel);
-async function api(p){const g=gs(),q=new URLSearchParams({app:'khafascan',p:JSON.stringify(Object.assign({token:g.token},p)),_:Date.now()});const r=await fetch(g.url+'?'+q,{redirect:'follow'});return r.json();}
+async function api(p){const g=gs(),q=new URLSearchParams({app:'khafascan',p:JSON.stringify(Object.assign({token:g.token},p)),_:Date.now()});const r=await fetch(g.url+'?'+q,{redirect:'follow',signal:AbortSignal.timeout(30000)});return r.json();}
 const info=t=>$('g_info').textContent=t;
 const tuj=()=>{const u=db()[curId];return (u&&u.tujuan)||gs().uh;};   // tujuan nilai: milik ujian, atau bawaan scanner
 const tujNama=t=>t=='auto'?'UH kosong pertama':/^\d+$/.test(t)?'UH '+t:t;
@@ -229,9 +229,24 @@ async function loadRoster(){const g=gs(),tokNote=g.token&&g.token.length!==20?' 
 $('g_test').onclick=()=>{saveG();loadRoster();};
 // antrian jika offline
 const antrian=()=>JSON.parse(localStorage.antrian||'[]');
-async function flush(){const q=antrian(),sisa=[];for(const p of q){try{const r=await api(p);if(['tertulis','duplikat','dikoreksi','sama'].includes(r.status)){const a=recs(),x=a.find(y=>y.id==p.recId);if(x){x.terkirim=true;saveRecs(a);}}}catch(e){sisa.push(p);}}localStorage.antrian=JSON.stringify(sisa);cnt();}
-let tt;function toast(msg,undo){const t=$('toast');t.hidden=false;t.innerHTML='<span></span>'+(undo?'<button>Batalkan</button>':'');t.firstChild.textContent=msg;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,undo?12000:6000);
-  if(undo)t.querySelector('button').onclick=async()=>{t.querySelector('button').disabled=true;try{const r=await api({action:'batal',ujianId:undo.ujianId,kelas:undo.kelas,absen:undo.absen});t.firstChild.textContent=r.ok?'Dibatalkan, sel dikosongkan.':(r.pesan||r.error||'Gagal membatalkan');}catch(e){t.firstChild.textContent='Gagal membatalkan (tidak ada jaringan).';}};}
+let sibuk=false;
+function tandai(id,isi){const a=recs(),x=a.find(y=>y.id==id);if(x){Object.assign(x,isi);saveRecs(a);}}
+// Kirim antrian satu per satu di latar belakang; kamera tetap bisa memindai.
+async function flush(){if(sibuk)return;sibuk=true;
+  try{let q;while((q=antrian()).length){const p=q[0],asli=JSON.stringify(p);let r;
+    try{r=await api(p);if(p.action=='koreksi'&&r.status=='tidak_ada')r=await api(Object.assign({},p,{action:'kirim'}));}
+    catch(e){toast('Belum terkirim (jaringan/server). Tersimpan di antrian, dicoba lagi otomatis.');break;}
+    localStorage.antrian=JSON.stringify(antrian().filter(x=>JSON.stringify(x)!=asli));
+    const siapa=p.kelas+'-'+p.absen;
+    if(r.status=='tertulis'){tandai(p.recId,{terkirim:true,ket:''});toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai,{ujianId:p.ujianId,kelas:p.kelas,absen:p.absen,recId:p.recId});}
+    else if(r.status=='dikoreksi'||r.status=='sama'){tandai(p.recId,{terkirim:true,ket:''});toast('✓ Dikoreksi: '+r.nama+' · '+r.kolom+' = '+r.nilai);}
+    else if(r.status=='duplikat'){tandai(p.recId,{terkirim:!!p.dariEdit,ket:'ditolak: sudah ada nilai ('+r.kolom+' = '+r.nilai+')'});toast(siapa+' tidak ditimpa, sudah ada nilai '+r.kolom+' = '+r.nilai+'. Cek di Riwayat.');}
+    else{const m=r.pesan||r.error||r.status;tandai(p.recId,{ket:'gagal: '+m});toast(siapa+' tidak terkirim: '+m);}
+    cnt();}}
+  finally{sibuk=false;cnt();}}
+let tt;function toast(msg,undo){const t=$('toast');t.hidden=false;t.innerHTML='<span></span>'+(undo?'<button class="u">Batalkan</button>':'')+'<button class="x" aria-label="Tutup">✕</button>';t.firstChild.textContent=msg;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,undo?3500:5000);
+  t.querySelector('.x').onclick=()=>{t.hidden=true;};
+  if(undo)t.querySelector('.u').onclick=async e=>{e.target.disabled=true;clearTimeout(tt);try{const r=await api({action:'batal',ujianId:undo.ujianId,kelas:undo.kelas,absen:undo.absen});if(r.ok){tandai(undo.recId,{terkirim:false,ket:'dibatalkan'});cnt();}toast(r.ok?'Dibatalkan, sel dikosongkan.':(r.pesan||r.error||'Gagal membatalkan'));}catch(x){toast('Gagal membatalkan (tidak ada jaringan).');}};}
 // ===== Riwayat scan (teks di localStorage, foto di IndexedDB) =====
 const recs=()=>JSON.parse(localStorage.rec||'[]'),saveRecs=a=>localStorage.rec=JSON.stringify(a);
 const cnt=()=>{$('cnt').textContent=recs().length+' lembar'+(antrian().length?' · '+antrian().length+' antri':'');renderRw();};
@@ -244,7 +259,7 @@ function removeRec(id){saveRecs(recs().filter(x=>x.id!=id));idb.then(d=>d.transa
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ujNama=()=>$('uj').selectedOptions[0]?$('uj').selectedOptions[0].textContent:'';
 function renderRw(){const q=($('rw_q').value||'').toLowerCase(),a=recs().slice().reverse().filter(r=>!q||((r.nama||'')+' '+(r.kelas||'')+' '+(r.ujianNama||'')).toLowerCase().includes(q)).slice(0,60);
-  $('rw_list').innerHTML=a.map(r=>`<div class="q"><b style="width:4.2em">${esc(r.kelas)}-${esc(r.absen)}</b><span style="flex:1;min-width:150px">${esc(r.nama)||'(tanpa nama)'} <small style="width:auto">${esc(r.ujianNama)}</small></span><b style="width:3em">${esc(r.nilai)}</b><small style="width:auto">${r.esKurang?'essay belum dinilai · ':''}${r.terkirim?'✓ terkirim':'belum terkirim'}</small>${r.ans?`<button data-id="${r.id}">Edit</button>`:''}</div>`).join('')||'<p>Belum ada scan.</p>';}
+  $('rw_list').innerHTML=a.map(r=>`<div class="q"><b style="width:4.2em">${esc(r.kelas)}-${esc(r.absen)}</b><span style="flex:1;min-width:150px">${esc(r.nama)||'(tanpa nama)'} <small style="width:auto">${esc(r.ujianNama)}</small></span><b style="width:3em">${esc(r.nilai)}</b><small style="width:auto">${r.esKurang?'essay belum dinilai · ':''}${antrian().some(p=>p.recId==r.id)?'⏳ mengirim':r.ket?esc(r.ket):r.terkirim?'✓ terkirim':'belum terkirim'}</small>${r.ans?`<button data-id="${r.id}">Edit</button>`:''}</div>`).join('')||'<p>Belum ada scan.</p>';}
 $('rw_q').oninput=renderRw;$('rw_list').onclick=e=>{const b=e.target.closest('button[data-id]');if(b)editRec(b.dataset.id);};
 
 const fmtUh=uh=>uh.map(u=>`${u.nama||'UH '+u.n} (${u.nilai==null?'kosong':u.nilai+' terisi'})`).join(' · ');
@@ -268,7 +283,7 @@ function show(img,pts){
   $('r_kls').readOnly=$('r_abs').readOnly=false;$('r_kls').value=R.kelasRead||'';$('r_abs').value=R.absenRead||'';R.idFixed=false;render();
   upsert(R.rec);cnt();
   // langsung kirim; hanya berhenti bila TIDAK mungkin dikirim (siswa/kunci/token belum ada)
-  if(!R.block.length&&gs().auto)kirim(true);
+  if(!R.block.length&&gs().auto)kirim();
   else{$('res').hidden=false;$('st').textContent=R.block.length?'Belum bisa dikirim, lihat hasil.':'Hasil terbaca.';$('res').scrollIntoView({behavior:'smooth'});cekUh();}}
 async function editRec(id){
   const rec=recs().find(x=>x.id==id);if(!rec||!rec.ans){toast('Data lama ini tidak bisa diedit.');return;}
@@ -307,20 +322,14 @@ $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b
   if(L.rows[i].multi){const s=new Set(a=='-'||a=='*'?[]:a);s.has(l)?s.delete(l):s.add(l);a=[...s].sort().join('')||'-';}else a=l;
   R.ans[i]=a;R.amb[i]=false;render();};
 $('r_kls').oninput=$('r_abs').oninput=()=>{if(R){R.idFixed=true;render();cekUh();}};$('pgk').onchange=()=>{localStorage.pgk=$('pgk').value;R&&render();};
-async function kirim(auto){
-  const g=gs(),rec=R.rec,edit=!!R.terkirim,baru=!R.editing;
-  const p={action:edit?'koreksi':'kirim',ujianId:rec.ujianId,ujianNama:rec.ujianNama,kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:tuj(),semester:g.sem,guru:g.guru,mapel:g.map,recId:rec.id};
-  $('st').textContent='Mengirim ke Agenda…';let r;
-  try{r=await api(p);if(edit&&r.status=='tidak_ada'){p.action='kirim';r=await api(p);}}
-  catch(e){localStorage.antrian=JSON.stringify([...antrian(),Object.assign({token:g.token},p)]);rec.terkirim=false;upsert(rec);toast('Tidak ada jaringan. Masuk antrian, dikirim otomatis nanti.');return resume();}
-  if(r.status=='tertulis'){rec.terkirim=true;upsert(rec);toast('✓ '+r.nama+' → '+r.kolom+' = '+r.nilai+(r.baru?' (baris baru dibuat)':'')+(r.uh?' · '+fmtUh(r.uh):''),{ujianId:rec.ujianId,kelas:p.kelas,absen:p.absen});return resume();}
-  if(r.status=='dikoreksi'||r.status=='sama'){rec.terkirim=true;upsert(rec);toast('✓ Dikoreksi: '+r.nama+' · '+r.kolom+' '+(r.sebelumnya!==undefined?r.sebelumnya+' → ':'')+r.nilai);return resume();}
-  if(r.status=='duplikat'){
-    if(R.editing){R.terkirim=true;rec.terkirim=true;upsert(rec);render();toast('Nilai siswa ini sudah tertulis di sheet ('+r.kolom+' = '+r.nilai+'). Tekan "Kirim ulang (koreksi nilai)" untuk mengubahnya.');return;}
-    removeRec(rec.id);toast('Siswa ini sudah punya nilai di ujian ini ('+r.kolom+' = '+r.nilai+'), tidak ditimpa. Untuk mengubah, Edit scan sebelumnya di Riwayat.');return resume();}
-  rec.terkirim=!!R.terkirim;upsert(rec);cnt();
-  $('res').hidden=false;$('st').textContent='Tidak terkirim: '+(r.pesan||r.error||r.status);$('why').innerHTML='<b style="color:var(--red)">Tidak terkirim:</b> '+esc(r.pesan||r.error||r.status)+'. Nilai tidak ditulis ke sheet. Scan tersimpan di Riwayat.'+(r.uh?'<br><small>Keterangan UH: '+fmtUh(r.uh)+'</small>':'');$('res').scrollIntoView({behavior:'smooth'});}
-$('send').onclick=()=>kirim(false);
+function kirim(){
+  const g=gs(),rec=R.rec,edit=!!R.terkirim;
+  const p={action:edit?'koreksi':'kirim',token:g.token,ujianId:rec.ujianId,ujianNama:rec.ujianNama,kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:tuj(),semester:g.sem,guru:g.guru,mapel:g.map,recId:rec.id,dariEdit:!!R.editing};
+  rec.ket='';upsert(rec);
+  localStorage.antrian=JSON.stringify([...antrian().filter(x=>x.recId!=rec.id),p]);
+  toast('Mengirim '+(R.nama||'')+'… silakan lanjut memindai.');resume();flush();}
+$('send').onclick=()=>kirim();
+window.addEventListener('online',flush);setInterval(flush,30000);
 function resume(){setUj($('uj').value);smax=0;needGap=true;gapN=0;cnt();$('st').textContent='Siap. Angkat lembar tadi, masukkan lembar berikutnya.';}
 $('next').onclick=()=>{upsert(R.rec);resume();};
 $('drop').onclick=()=>{if(!R.editing)removeRec(R.id);resume();};
