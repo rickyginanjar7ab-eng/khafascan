@@ -57,7 +57,7 @@ button.p{background:var(--brand);border-color:var(--brand)}
   <label class="tok">Token<span><input id="g_tok" type="password" autocomplete="off" placeholder="Tempel token Apps Script"><button type="button" id="eye">Lihat</button></span></label>
   <button id="g_test">Uji koneksi &amp; muat siswa</button>
   <details id="gasbox"><summary>Pengaturan Apps Script</summary>
-  <div class="row"><label style="flex:1;min-width:240px">URL Apps Script<input id="g_url"></label><label style="flex:1;min-width:240px">Link Spreadsheet<input id="g_ss" placeholder="Tempel link spreadsheet (kosong = bawaan script)"></label></div>
+  <div class="row"><label style="flex:1;min-width:240px">URL Apps Script<input id="g_url"></label></div>
   <div class="row"><label>Semester<select id="g_sem" style="min-width:120px"></select></label><label>Guru (dari Agenda)<select id="g_guru" style="min-width:210px"></select></label><label id="g_mapw">Mapel (dari Agenda)<select id="g_map" style="min-width:170px"></select></label>
     <label>Masuk ke (bawaan)<select id="g_uh"><option value="auto">UH kosong pertama</option><option value="1">UH 1</option><option value="2">UH 2</option><option value="3">UH 3</option><option value="4">UH 4</option><option value="5">UH 5</option><option value="PTS">PTS</option><option value="ASAS">ASAS</option><option value="ASAT">ASAT</option></select></label>
     <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="g_auto">Kirim otomatis setelah scan</label>
@@ -180,9 +180,9 @@ function read(img,pts){
 // ===== Sambungan Apps Script =====
 const GAS0='https://script.google.com/macros/s/AKfycby28_pIRyDuWY_BZ-wGOrq9WuDfbR8wuwb2v7Fe2K5ibA05U2ro3AmHTGfakb1eoZ52Pg/exec';
 const gs=()=>Object.assign({url:GAS0,token:'',sem:'Semester 1',guru:'',uh:'auto',auto:true,map:''},JSON.parse(localStorage.gas||'{}'));
-function loadG(){const g=gs();$('g_url').value=g.url;$('g_ss').value=g.ss||'';$('g_tok').value=g.token;$('g_sem').value=g.sem;$('g_guru').value=g.guru;$('g_uh').value=g.uh;$('g_auto').checked=g.auto;}
-function saveG(){localStorage.gas=JSON.stringify({url:$('g_url').value.trim(),ss:$('g_ss').value.trim(),token:$('g_tok').value.trim(),sem:$('g_sem').value.trim(),guru:$('g_guru').value.trim(),uh:$('g_uh').value,auto:$('g_auto').checked,map:$('g_map').value});showTuj();R&&render();}
-['g_url','g_ss','g_tok','g_sem','g_guru','g_map','g_uh','g_auto'].forEach(i=>$(i).onchange=saveG);
+function loadG(){const g=gs();$('g_url').value=g.url;$('g_tok').value=g.token;$('g_sem').value=g.sem;$('g_guru').value=g.guru;$('g_uh').value=g.uh;$('g_auto').checked=g.auto;}
+function saveG(){localStorage.gas=JSON.stringify({url:$('g_url').value.trim(),token:$('g_tok').value.trim(),sem:$('g_sem').value.trim(),guru:$('g_guru').value.trim(),uh:$('g_uh').value,auto:$('g_auto').checked,map:$('g_map').value});showTuj();R&&render();}
+['g_url','g_tok','g_sem','g_guru','g_map','g_uh','g_auto'].forEach(i=>$(i).onchange=saveG);
 // Mapel: pilihan diambil dari sheet; menyesuaikan guru yang dipilih
 const norm=x=>String(x||'').trim().toUpperCase().replace(/\s+/g,' ');
 const samaGuru=(a,b)=>{a=norm(a);b=norm(b);return !!a&&!!b&&(a.includes(b)||b.includes(a));};
@@ -193,8 +193,7 @@ function fillMapel(){const D=JSON.parse(localStorage.mapelData||'{"m":[],"pg":{}
   if(cur!==c.map)localStorage.gas=JSON.stringify(Object.assign(c,{map:cur}));
   const e=$('g_map');e.innerHTML='<option value="">(pilih mapel)</option>'+list.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');e.value=cur;}
 $('g_guru').addEventListener('change',fillMapel);
-const ssId=t=>{t=String(t||'');const m=t.match(/\/d\/([\w-]+)/);return m?m[1]:t.trim();};
-async function api(p){const g=gs(),q=new URLSearchParams({app:'khafascan',p:JSON.stringify(Object.assign({token:g.token,ss:ssId(g.ss)},p)),_:Date.now()});const r=await fetch(g.url+'?'+q,{redirect:'follow',signal:AbortSignal.timeout(30000)});return r.json();}
+async function api(p){const g=gs(),q=new URLSearchParams({app:'khafascan',p:JSON.stringify(Object.assign({token:g.token},p)),_:Date.now()});const r=await fetch(g.url+'?'+q,{redirect:'follow',signal:AbortSignal.timeout(30000)});return r.json();}
 const info=t=>$('g_info').textContent=t;
 const tuj=()=>{const u=db()[curId];return (u&&u.tujuan)||gs().uh;};   // tujuan nilai: milik ujian, atau bawaan scanner
 const tujNama=t=>t=='auto'?'UH kosong pertama':/^\d+$/.test(t)?'UH '+t:t;
@@ -325,7 +324,7 @@ $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b
 $('r_kls').oninput=$('r_abs').oninput=()=>{if(R){R.idFixed=true;render();cekUh();}};$('pgk').onchange=()=>{localStorage.pgk=$('pgk').value;R&&render();};
 function kirim(){
   const g=gs(),rec=R.rec,edit=!!R.terkirim;
-  const p={action:edit?'koreksi':'kirim',token:g.token,ss:ssId(g.ss),ujianId:rec.ujianId,ujianNama:rec.ujianNama,kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:tuj(),semester:g.sem,guru:g.guru,mapel:g.map,recId:rec.id,dariEdit:!!R.editing};
+  const p={action:edit?'koreksi':'kirim',token:g.token,ujianId:rec.ujianId,ujianNama:rec.ujianNama,kelas:R.kelas,absen:R.absen,nilai:R.pct,jawaban:R.ans.join(' '),uh:tuj(),semester:g.sem,guru:g.guru,mapel:g.map,recId:rec.id,dariEdit:!!R.editing};
   rec.ket='';upsert(rec);
   localStorage.antrian=JSON.stringify([...antrian().filter(x=>x.recId!=rec.id),p]);
   toast('Mengirim '+(R.nama||'')+'… silakan lanjut memindai.');resume();flush();}
